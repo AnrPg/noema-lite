@@ -1,0 +1,210 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>balance-beam</title>
+<style>
+  body { padding: 12px; font-size: 15px; line-height: 1.4; }
+  h1 { font-size: 17px; margin: 0 0 4px; }
+  p { margin: 6px 0; }
+  .read { color: var(--noema-ink2, #555); }
+  .bar { display: flex; flex-wrap: wrap; gap: 4px 14px; align-items: center; font-size: 14px; }
+  .lvl { font-weight: 600; }
+  .stars { letter-spacing: 2px; color: var(--noema-warn, #c90); }
+  canvas { border-radius: 10px; border: 1px solid var(--noema-line, #ddd); cursor: grab; }
+  canvas:focus-visible { outline: 2px solid var(--noema-c, #4a6fa5); outline-offset: 2px; }
+  .row { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0; align-items: center; }
+  label { display: inline-flex; gap: 4px; align-items: center; }
+  input { font: inherit; width: 5.5em; min-height: 36px; padding: 2px 6px; border-radius: 8px; border: 1px solid var(--noema-line, #ccc); background: var(--noema-card, #fff); color: var(--noema-ink, #222); }
+  button { font: inherit; padding: 6px 12px; min-height: 36px; border-radius: 8px; border: 1px solid var(--noema-line, #ccc); background: var(--noema-card, #fff); color: var(--noema-ink, #222); cursor: pointer; }
+  button:focus-visible, input:focus-visible { outline: 2px solid var(--noema-c, #4a6fa5); outline-offset: 2px; }
+  button.primary { background: var(--noema-c, #4a6fa5); color: var(--noema-card, #fff); border-color: var(--noema-c, #4a6fa5); }
+  button:disabled { opacity: 0.5; cursor: default; }
+  summary { cursor: pointer; color: var(--noema-ink2, #555); min-height: 36px; display: flex; align-items: center; }
+  .ok { color: var(--noema-ok, #2a7); font-weight: 600; }
+  .bad { color: var(--noema-bad, #c44); font-weight: 600; }
+</style>
+</head>
+<body>
+<h1 id="title"></h1>
+<p id="intro" class="read"></p>
+<div class="bar"><span id="lvl" class="lvl"></span><span id="goal"></span><span id="stars" class="stars" aria-hidden="true"></span></div>
+<canvas id="world"></canvas>
+<p id="where" class="read" aria-live="polite"></p>
+<p id="out" aria-live="polite"></p>
+<div class="row">
+  <button type="button" id="go" class="primary"></button>
+  <button type="button" id="next" hidden></button>
+  <button type="button" id="again" hidden></button>
+</div>
+<details id="exact">
+  <summary id="exactLabel"></summary>
+  <div class="row"><label><span id="posLabel"></span> <input id="pos" type="number" min="-2" max="2" step="0.25"></label></div>
+</details>
+<script>
+(function () {
+  'use strict';
+  // A beam hangs from a pin, with blocks on it. The learner puts one more block on the beam and lets go: the beam stays level only
+  // when mass × distance from the pin is the same on both sides. The game kit draws and steps the world (NoemaGame); planck.js
+  // (kit physics2d) moves the beam and the blocks.
+  var $ = function (id) { return document.getElementById(id); };
+  var t = function (k, v) { return noema.t(k, v); };
+  var num = function (n, d) { return noema.fmt.number(n, { maximumFractionDigits: d == null ? 2 : d }); };
+  var PIN = 1.9, BEAM_Y = 1.5, HALF = 2.2, REACH = 2, GRID = 0.25, B = 0.3, TOP = BEAM_Y + 0.04 + B / 2 + 0.005, TRAY = { x: 2.35, y: B / 2 };
+  // the levels: the same block mirrored, a lighter block further out, two blocks against one
+  var LEVELS = [
+    { key: 'goal1', fixed: [{ m: 2, x: -1 }], free: 2 },
+    { key: 'goal2', fixed: [{ m: 2, x: -1 }], free: 1 },
+    { key: 'goal3', fixed: [{ m: 3, x: -0.5 }, { m: 1, x: -1.5 }], free: 2 }
+  ];
+  var cv = $('world');
+  var game = NoemaGame.create(cv, { view: [-2.65, 2.65, -0.1, 2.35], maxHeight: 360 });
+  var prog = NoemaGame.progress(LEVELS.length);
+  var exercise = false, taskLevel = 0, state = 'place', free = null, fixed = [], held = null, pin = null, beam = null, timer = null;
+
+  // under the bodies: the stand, the rods from the pin to the beam, the marks every 0.25 m
+  game.on('draw', function (d) {
+    d.rect(-0.06, 0, 0.12, PIN + 0.25, { fill: 'line' });
+    d.rect(-0.6, 0, 1.2, 0.06, { fill: 'muted' });
+    if (!beam) return;
+    var at = function (x, y) { var q = beam.getWorldPoint(P.planck.Vec2(x, y)); return q; };
+    for (var e = -1; e <= 1; e += 2) { var q = at(e * HALF, 0.04); d.line(0, PIN, q.x, q.y, { stroke: 'line', w: 1.2 }); }
+    for (var i = -REACH / GRID; i <= REACH / GRID; i++) {
+      var x = i * GRID, big = i % 2 === 0, q1 = at(x, -0.04), q2 = at(x, big ? -0.13 : -0.09);
+      d.line(q1.x, q1.y, q2.x, q2.y, { stroke: 'ink2', w: 1 });
+      if (big && i) { var q3 = at(x, -0.22); d.text(t('m', { n: num(Math.abs(x)) }), q3.x, q3.y, { fill: 'ink2', size: 11 }); }
+    }
+  });
+  var P = NoemaGame.physics(game, { gravity: -9.81 });
+  game.on('draw', function (d) {
+    d.circle(0, PIN, 0.05, { fill: 'ink' });
+    if (held && state === 'place') {   // where the block lands: its mark on the beam and its distance from the pin
+      var x = snap(held.getPosition().x);
+      if (x != null) { d.line(x, BEAM_Y + 0.05, x, held.getPosition().y - B / 2, { stroke: 'hi', w: 1.5, dash: [3, 4] }); }
+    }
+  });
+
+  function snap(x) { var s = Math.round(x / GRID) * GRID; return Math.abs(s) <= REACH + 1e-9 ? s : null; }
+  function block(m, x, y, isFree) {
+    var b = P.add.box(x, y, B, B, { density: m / (B * B), friction: 1, fill: isFree ? 2 : 0, label: t('kg', { n: num(m, 0) }), data: { m: m, free: !!isFree } });
+    return b;
+  }
+  function onBeam(b) { return b && Math.abs(b.getPosition().y - TOP) < 0.25 && Math.abs(b.getPosition().x) <= REACH + 0.2; }
+  function build() {
+    if (timer) { clearTimeout(timer); timer = null; }
+    P.bodies.slice().forEach(function (b) { P.remove(b); });
+    beam = P.add.box(0, BEAM_Y, 2 * HALF, 0.08, { density: 1 / (2 * HALF * 0.08), friction: 1, angularDamping: 1.6, fill: 'ink2', data: { beam: true } });
+    pin = P.joint.revolute(null, beam, 0, PIN, { lower: 0, upper: 0 });   // held level while the learner places the blocks
+    P.add.ground(0, -3, 3);
+    var L = LEVELS[prog.level];
+    fixed = L.fixed.map(function (f) { return block(f.m, f.x, TOP, false); });
+    free = block(L.free, TRAY.x, TRAY.y, true);
+    state = 'place'; held = null;
+    document.body.removeAttribute('data-done');
+    $('go').disabled = false; $('next').hidden = true; $('again').hidden = true; $('out').textContent = ''; $('out').className = '';
+    header(); tell();
+  }
+  function put(x) {   // the free block onto the beam at x (a mark), or back to the tray (null)
+    free.setLinearVelocity(P.planck.Vec2(0, 0)); free.setAngularVelocity(0);
+    free.setTransform(x == null ? P.planck.Vec2(TRAY.x, TRAY.y) : P.planck.Vec2(x, TOP), 0);
+    free.setDynamic(); free.setAwake(true);
+    tell(); prog.save({ x: x });
+  }
+  function freeX() { return onBeam(free) ? snap(free.getPosition().x) : null; }
+  function tell() {
+    var x = freeX(), m = LEVELS[prog.level].free;
+    $('where').textContent = x == null ? t('inTray', { m: num(m, 0) }) : t('placed', { m: num(m, 0), d: num(Math.abs(x)), side: t(x < 0 ? 'left' : x > 0 ? 'right' : 'middle') });
+    if (document.activeElement !== $('pos')) $('pos').value = x == null ? '' : String(x);
+    cv.setAttribute('aria-label', t('worldLabel', { level: prog.level + 1, blocks: fixed.map(function (b) { var u = b.getUserData().data, p = b.getPosition().x;
+      return t('blockAt', { m: num(u.m, 0), d: num(Math.abs(p)), side: t(p < 0 ? 'left' : 'right') }); }).join('; ') }) + ' ' + $('where').textContent);
+  }
+  function header() {
+    $('lvl').textContent = t('level', { n: prog.level + 1, of: LEVELS.length });
+    $('goal').textContent = t(LEVELS[prog.level].key);
+    $('stars').textContent = prog.stars();
+  }
+
+  // the learner drags the free block onto a mark of the beam (or uses the arrows / the number box), then lets the beam go
+  game.on('down', function (p) {
+    if (state !== 'place') return;
+    var b = P.pick(p);
+    if (b !== free) return;
+    held = free; held.setKinematic(); held.setLinearVelocity(P.planck.Vec2(0, 0));
+  });
+  game.on('drag', function (p) { if (held) held.setTransform(P.planck.Vec2(Math.max(-2.5, Math.min(2.5, p.x)), Math.max(B / 2, Math.min(2.2, p.y))), 0); });
+  function drop(p) {
+    if (!held) return;
+    held = null;
+    put(p.y > BEAM_Y - 0.3 ? snap(p.x) : null);
+  }
+  game.on('up', drop); game.on('cancel', function () { if (held) { held = null; put(null); } });
+  game.on('key', function (k) {
+    if (state !== 'place') return false;
+    var x = freeX();
+    if (k === 'ArrowLeft') put(Math.max(-REACH, (x == null ? REACH + GRID : x) - GRID));
+    else if (k === 'ArrowRight') put(x == null ? REACH : x + GRID > REACH ? null : x + GRID);
+    else if (k === 'Enter' || k === ' ') release();
+    else return false;
+  });
+  $('pos').addEventListener('input', function () { var v = Number($('pos').value); if ($('pos').value !== '' && isFinite(v) && state === 'place') put(snap(v)); });
+
+  // let go: the pin turns freely; after 2.5 s the beam's tilt and the blocks tell how it went
+  function release() {
+    if (state !== 'place') return;
+    state = 'swing'; $('go').disabled = true;
+    pin.setLimits(-0.4, 0.4); beam.setAwake(true);
+    noema.event('release', { level: prog.level + 1, x: freeX() });
+    if (game.reducedMotion) { game.advance(2.5); judge(); }
+    else timer = setTimeout(judge, 2500);
+  }
+  function judge() {
+    timer = null;
+    var lt = 0, rt = 0, off = false;
+    fixed.concat([free]).forEach(function (b) {
+      var u = b.getUserData().data, x0 = b === free ? freeX() : null;
+      if (b.getPosition().y < BEAM_Y - 0.5) off = true;
+      var x = b === free ? x0 : LEVELS[prog.level].fixed[fixed.indexOf(b)].x;
+      if (x == null) return;
+      if (x < 0) lt += u.m * -x; else rt += u.m * x;
+    });
+    var tilt = Math.abs(beam.getAngle()) * 180 / Math.PI, ok = Math.abs(lt - rt) < 1e-6 && freeX() != null && !off;
+    var o = $('out');
+    o.className = ok ? 'ok' : 'bad';
+    o.textContent = (ok ? t('level0') : freeX() == null ? t('notPlaced') : t(lt > rt ? 'tipsLeft' : 'tipsRight', { deg: num(tilt, 0) })) + ' ' + t('sums', { left: num(lt), right: num(rt) });
+    if (ok) { prog.win(1); var c = beam.getPosition(); game.burst(c.x, c.y + 0.3, 'ok'); } else game.shake(4, 0.2);
+    var lv = exercise ? taskLevel : prog.level;
+    if (!exercise || prog.level === lv)
+      prog.report({ score: ok ? 1 : Math.max(0, 1 - Math.abs(lt - rt) / Math.max(lt, rt, 1)) * 0.5, passed: ok && prog.level === lv,
+        detail: 'level ' + (prog.level + 1) + ' x ' + freeX() + ' left ' + lt + ' right ' + rt, say: o.textContent });
+    state = 'done';
+    $('next').hidden = !(ok && !exercise && prog.level < LEVELS.length - 1); $('again').hidden = false;
+    document.body.setAttribute('data-done', ok ? 'level' : 'tipped');
+    header();
+  }
+  function toLevel(n) { prog.go(n); build(); }
+  $('go').addEventListener('click', release);
+  $('next').addEventListener('click', function () { toLevel(prog.level + 1); cv.focus(); });
+  $('again').addEventListener('click', function () { toLevel(prog.level); cv.focus(); });
+
+  function words() {
+    $('title').textContent = t('title'); $('intro').textContent = t('intro');
+    $('go').textContent = t('go'); $('next').textContent = t('next'); $('again').textContent = t('again');
+    $('exactLabel').textContent = t('exact'); $('posLabel').textContent = t('pos');
+    P.bodies.forEach(function (b) { var u = b.getUserData(); if (u && u.data && u.data.m) u.label = t('kg', { n: num(u.data.m, 0) }); });
+    header(); tell(); game.redraw();
+  }
+  noema.ready.then(function () {
+    exercise = !!noema.exercise;
+    var task = noema.task || {};   // the exercise's task.params
+    taskLevel = Math.max(1, Math.min(LEVELS.length, Math.round(Number(task.level) || 1))) - 1;
+    if (!exercise && prog.restore()) build(); else toLevel(exercise ? taskLevel : 0);
+    if (!exercise && prog.extra.x != null) put(snap(Number(prog.extra.x)));
+    words();
+    noema.on('locale', words);
+    game.start();
+    document.body.setAttribute('data-ready', '1');
+  });
+})();
+</script>
+</body>
+</html>

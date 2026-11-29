@@ -172,6 +172,15 @@ def load_activities(sdir):
             if not f or not os.path.exists(f): probs.append(f"ERROR activity {aid}: entry {entry!r} not found"); a["html"] = ""
             else: a["html"] = open(f, encoding="utf-8", newline="").read()
             a["sha256"] = sha256(a["html"]); a["bytes"] = len(a["html"].encode("utf-8"))
+            if isinstance(a.get("models"), dict):   # its 3D models (model_new.py): activities/<id>/models/<key>.glb → base64 + sha256 + bytes; the app checks the approval
+                ms = {}
+                for k, m in a["models"].items():
+                    m = dict(m) if isinstance(m, dict) else {}
+                    f = os.path.join(sdir, m.pop("file", "") or f"activities/{aid}/models/{k}.glb")
+                    if not os.path.isfile(f): probs.append(f"ERROR activity {aid}: model {k}: {os.path.relpath(f, sdir)} not found"); continue
+                    b = open(f, "rb").read(); m["glb"] = base64.b64encode(b).decode("ascii"); m["sha256"] = hashlib.sha256(b).hexdigest(); m["bytes"] = len(b)
+                    ms[k] = m
+                a["models"] = ms
         elif a.get("runtime") == "py-module@1":   # Python (activities/<id>/main.py) + the spec the app draws (activities/<id>/spec.json)
             if not _str(entry): entry = a["entry"] = f"activities/{aid}/main.py"
             f = os.path.join(sdir, entry)

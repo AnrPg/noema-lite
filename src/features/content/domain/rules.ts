@@ -113,6 +113,19 @@ export interface Quality {
     readonly since: string;
     readonly what: string;
   };
+  /** pack.games (user rule 2026-11-29): the activities of a new pack are educational minigames — worlds that act and answer the
+      learner, with a goal (an html-app@1 item with "game", activities/registry.ts isGame / gameUses), not sliders feeding a plot;
+      errors for packs built since `since` (the connector, and Claude- or Gemini-made packs), warnings for older and learner-made ones */
+  readonly games: {
+    readonly id: string;
+    readonly level: 'error' | 'warn';
+    /** at least this share of the uses (each interactive block and sim exercise) are minigames */
+    readonly minShare: number;
+    /** every chapter with an activity has at least this many minigame uses */
+    readonly perChapter: number;
+    readonly since: string;
+    readonly what: string;
+  };
 }
 export const QUALITY: Quality = {
   version: 2,
@@ -540,6 +553,7 @@ export const QUALITY: Quality = {
     'autoUnfit: a value that cannot fit the chapter needs no reason in unfit — the code types without subject.features.code, calc without .math, picture types when the chapter has no picture (pictures only where they teach, docs/VISUAL.md §5).',
     'optIn: a value a chapter uses only where it teaches (sim, an interactive activity: docs/INTERACTIVE.md) needs no reason in unfit when it is left out; once listed in fits it counts like any other value, with its own minimum (fit.types minPerKind).',
     'pack.engines (user rule 2026-11-21): every pack, so every Roadmap node, uses a heterogeneous mix of engines in its activities and simulations, each chosen as the best fit after reading the full list: at least engines.min kinds (the floor; engines.aim is the target, below it a warning), no kind over engines.maxShare of the uses, an effective number of kinds >= engines.minEffective (the check is engines.what; activities/registry.ts engineUses and engineSpread). It is an error for packs built since engines.since through the connector or made by Claude or Gemini, a warning for older packs and learner-made ones. It overrides the opt-in of sim for the pack as a whole: a chapter still lists sim in fits.types only where an activity teaches.',
+    'pack.games (user rule 2026-11-29): the interactive activities of every new pack are educational MINIGAMES — a 2D or 3D world whose things act on their own (move, grow, collide, spread, decay, by the model of an engine of the library) and answer what the learner does in it directly (aim, launch, build, route, steer, place, treat…), with a goal, levels from the section\'s idea alone to the hardest case, and a score it reports — not sliders that redraw a plot. At least games.minShare of the uses and games.perChapter in every chapter with an activity are minigames (html-app@1 items with "game", checked by checkGame); a knob-and-plot explorer (sim-spec@1, py-module@1, an H5P quiz, an outside page) is the exception, kept for where reading the plot itself is the skill. Activities made before the rule keep working unchanged. It is an error for packs built since games.since through the connector or made by Claude or Gemini, a warning for older packs and learner-made ones.',
     'Counts are never checked: about 2 versions per learnable is the core set; there is no upper limit (docs/PIPELINES.md §4, a mild suggestion only).',
   ],
   since: '2026-10-22T00:00:00Z',
@@ -553,6 +567,14 @@ export const QUALITY: Quality = {
     minEffective: 4,
     since: '2026-11-21T13:00:00Z',
     what: 'heterogeneous activities and simulations in every pack (each Roadmap node): first read the FULL list of engines (docs/INTERACTIVE_LIBRARY.md and every chapter of docs/library/, the P6 engines of docs/INTERACTIVE_ENGINES.md, the circuit engine, Python, H5P, mini-apps; the audit lists the engines that fit each chapter) and for each idea where trying teaches choose the engine that fits it BEST — never the familiar one by habit. Each interactive block and each sim exercise is one use of every kind of engine its activity runs on; the pack needs >= 5 kinds — a FLOOR, never the target: aim for 8 or more, as many kinds as the pack has ideas whose best engine differs (fewer than 8 is warned) — no kind with more than 35 % of the uses, and the uses spread over >= 4 kinds in effect (1 / sum of squared shares), so no engine dominates and none is a token use. A kind is an engine of a sim-spec@1 activity (formula@1, circuit-mna@1, thermal@1, pid@1, rf@1, twin@1, each engine of the library), an engine a mini-app (html-app@1 "engines") or a part uses, wasm-module@1, or a runtime with no engine of its own (a mini-app without engines, py-module@1, h5p@1, external-embed@1). When no engine fits an idea, ask for one with noema_request_engine',
+  },
+  games: {
+    id: 'pack.games',
+    level: 'error',
+    minShare: 0.8,
+    perChapter: 1,
+    since: '2026-11-29T12:00:00Z',
+    what: 'educational minigames, not knob-and-plot explorers: every new activity is a small game in a 2D or 3D world (an html-app@1 mini-app with "game": {goal, teaches, play, world, levels}) whose things ACT on their own (move, fall, grow, spread, collide, decay, react, by the model of an engine of the library the mini-app lists in "engines" and calls with noema.engine) and RESPOND to what the learner does in the world itself (aim, launch, build, connect, route, steer, place, sort, treat, argue… — never "move a slider and watch a curve"), with a GOAL stated in the world (land the probe, stop the outbreak, get the current to the lamp), feedback in the world (it flies, breaks, heals, lights up), levels from the section\'s idea alone up to the hardest case (Q0: each level uses only what the theory has taught by then), and a score it reports (noema.result; graded sim exercises: grade "reported"). >= 80 % of the uses (each interactive block and sim exercise) are minigames and every chapter with an activity has one; a sim-spec@1, py-module@1, H5P or outside-page explorer is the exception, for where reading the plot itself is the skill. When no engine of the library models the world, ask for one with noema_request_engine and build the game on the closest engine meanwhile',
   },
 };
 

@@ -1,13 +1,15 @@
 # Interactive activities — the contract (noema.activities/v1)
 
-An **activity** is a small interactive program inside a pack: an explorer in the theory (move a slider, watch what changes)
-or a graded **sim** exercise (reach a goal in the activity; the activity reports whether it was reached, or the app checks it).
+An **activity** is a small interactive program inside a pack: a **minigame** in the theory (a 2D or 3D world that acts and
+answers the learner, with a goal: every new activity is one, rule `pack.games` — `docs/INTERACTIVE_AUTHORING.md` "Every activity is a
+minigame") or a graded **sim** exercise (reach a goal in the activity; the activity reports whether it was reached, or the app
+checks it). Older activities may be explorers (move a slider, watch what changes); they keep working.
 The decisions and the spikes behind this page are in `docs/adr/001-interactive-activities.md`. How to write one well:
 `docs/INTERACTIVE_AUTHORING.md`. The formulas of `sim-spec@1`: `docs/INTERACTIVE_SIMEXPR.md`. The circuit engine and the
 fault-finding bench: `docs/INTERACTIVE_CIRCUIT.md`. The heat, control-loop, radio and IoT-twin engines:
 `docs/INTERACTIVE_ENGINES.md`. The engine library (the canonical way: general engines for every field, and requests for new
 engines): `docs/INTERACTIVE_LIBRARY.md`. Python (`py-module@1`): `docs/INTERACTIVE_PYTHON.md`. H5P packages (`h5p@1`):
-`docs/INTERACTIVE_H5P.md`. WebAssembly modules: `docs/INTERACTIVE_WASM.md`. Outside pages (PhET, GeoGebra, Desmos):
+`docs/INTERACTIVE_H5P.md`. The game kits of minigames (2D/3D physics, three.js, Blender models): `docs/INTERACTIVE_GAMEKIT.md`. WebAssembly modules: `docs/INTERACTIVE_WASM.md`. Outside pages (PhET, GeoGebra, Desmos):
 `docs/INTERACTIVE_EMBED.md`. The learning record export: `docs/INTERACTIVE_XAPI.md`.
 
 Activities are optional. A chapter without them is complete; a chapter with them still needs every rule of
@@ -57,7 +59,7 @@ the string tables under `strings`; it writes `pack.requires` (+ `engine:<id>` fo
 and `counts.activities`. An `h5p@1` package is **not** inline: `item.h5p` travels **beside** the pack (the `.noema.zip` entry
 `activities/<id>/item.h5p`; the account asks for it in `noema_finish_upload`), with its `sha256` and `bytes` in the registry and
 each `content.<locale>.json` inline under `h5pByLocale` (docs/INTERACTIVE_H5P.md §1–§2). `unpack.py` gives the folder back. `python3 activity_new.py <subject-dir> <id>` starts one from the
-reference activity alias-lab; `--runtime sim-spec@1` from rc-lowpass (an RC low-pass filter); `--from py-filter` from the Python
+reference minigame newton-cannon (`--from alias-lab`: the older plain mini-app); `--runtime sim-spec@1` from rc-lowpass (an RC low-pass filter); `--from py-filter` from the Python
 reference (py-module@1: `main.py` inline as `python` with its `sha256` and `bytes`, its spec as `spec`, `runtime:py-module@1` in
 `pack.requires`); `--runtime h5p@1` from planets-quiz, or `--runtime h5p@1 --from FILE.h5p` from your own package; `--from wasm-oscillator`
 (`--runtime wasm-module@1`) from a damped oscillator computed by a WebAssembly module; `--from` rc-transient, led-bench, heatsink,
@@ -76,6 +78,14 @@ pid-tune, lora-link or sensor-node from the other references of `tools/activitie
     "capabilities": ["state", "events", "resize", "result", "announce"],   // + "hints"
     "height": 360,                           // optional default height in px (a block can set its own)
     "engines": ["graph@1"],                  // html-app@1 only, optional: the engines of the library the mini-app uses (§8.1)
+    "kits": ["game", "physics2d"],           // html-app@1 only, optional: the game kits put in its frame — game, physics2d, three,
+                                             //   physics3d (docs/INTERACTIVE_GAMEKIT.md)
+    "models": { "heart": { "file": "activities/<id>/models/heart.glb", "version": 2, "what": "…", "approved": { … } } },
+                                             // html-app@1 only, optional: 3D models made in Blender (model_new.py) and approved by the
+                                             //   learner (model_approve.py); the pack carries each .glb inline (glb, sha256, bytes)
+    "game": { "goal": "gameGoal", "teaches": "gameIdea", "play": ["route"], "world": "2d", "levels": 3 },
+                                             // html-app@1 only: a minigame (rule pack.games; docs/INTERACTIVE_AUTHORING.md "The game
+                                             //   declaration"): goal and teaches are string keys, play 1–6 verbs, 2d or 3d, 1–30 levels
     "fallback": {                            // REQUIRED: what the learner sees when the activity cannot run
       "media": "alias-lab-still",            //   a still picture of the pack (needs no exercises of its own)
       "text": "A 7 Hz sine sampled 10 times a second: …",  // >= 40 characters: what it shows and teaches
@@ -87,7 +97,7 @@ pid-tune, lora-link or sensor-node from the other references of `tools/activitie
 
 ## 4. In a chapter
 
-**Theory block** (an explorer, not graded) — in a section's `blocks`:
+**Theory block** (a minigame to play, or an explorer; not graded) — in a section's `blocks`:
 ```json
 { "t": "interactive", "activity": "alias-lab", "caption": "Move the sliders.", "height": "auto" }
 ```
@@ -269,6 +279,8 @@ into `_headers` — `docs/INTERACTIVE_PYTHON.md` §7.
    readings in the log, the right and the tempting wrong diagnosis; docs/INTERACTIVE_AUTHORING.md).
 3. `python3 activity_preview.py <subject-dir> <id>` — look at the screenshots (light, dark, 360 px, fallback).
 4. The block is explained after it; the sim exercise's `q` is complete; hints lead to the idea, not the answer.
+   A minigame: its `game` passes `activity_lint.py`, an engine drives its world, its levels follow the theory (Q0), and you played
+   every level yourself in `activity_preview.py`'s page.
 5. `make_pack.py` — the pack builds.
 
 ## 12. sim-spec@1 — a declarative simulation (tier B)

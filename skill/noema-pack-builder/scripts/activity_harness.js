@@ -79,7 +79,11 @@ const allItems = (rj(regPath).items || []).map(a => {
     for (const f of fs.existsSync(dir) ? fs.readdirSync(dir) : []) { const m = f.match(/^(content|l10n)\.(.+)\.json$/); if (m) by[m[2]] = { ...(by[m[2]] || {}), [m[1]]: rj(path.join(dir, f)) }; }
     return { ...a, h5p: buf ? buf.toString('base64') : null, sha256: buf ? require('crypto').createHash('sha256').update(buf).digest('hex') : null, h5pByLocale: by, strings, _dir: dir, _missing: !buf };
   }
-  return { ...a, html: text, strings, sha256: null, _dir: dir };
+  const models = a.models && typeof a.models === 'object' ? Object.fromEntries(Object.entries(a.models).map(([k, m]) => {   // its .glb models as make_pack.py puts them in the pack
+    const f = path.join(SDIR, (m && m.file) || `activities/${a.id}/models/${k}.glb`);
+    return [k, fs.existsSync(f) ? { ...m, glb: fs.readFileSync(f).toString('base64') } : m];
+  })) : undefined;
+  return { ...a, html: text, strings, sha256: null, ...(models ? { models } : {}), _dir: dir };
 });
 const items = allItems.filter(a => !onlyId || a.id === onlyId);
 // activities/_parts/<name>.json: the parts a spec reuses ({use, with}, docs/INTERACTIVE.md §12.8), as make_pack.py carries them
@@ -114,6 +118,10 @@ const NEEDHTTP = PYOK && items.some(a => a.runtime === 'py-module@1');
 // activity_host/h5p/player.js; repository: engine/vendor/h5p/<version>/player.js)
 const playerPath = [path.join(srcDir, 'h5p', 'player.js'), path.join(srcDir, '..', 'vendor', 'h5p', '3.8.2', 'player.js')].find(f => fs.existsSync(f));
 const H5POK = WASMOK && !!playerPath;
+// the game kits of minigames ("kits", docs/INTERACTIVE_GAMEKIT.md): the app's own files (skill zip: activity_host/gamekit/;
+// repository: engine/vendor/gamekit/<version>/), inlined in the page as the one-file app does; the runtime puts them in the frame
+const kitDir = [path.join(srcDir, 'gamekit'), path.join(srcDir, '..', 'vendor', 'gamekit', '1')].find(d => fs.existsSync(path.join(d, 'kit-game.js')));
+const KITFILES = kitDir && items.some(a => Array.isArray(a.kits) && a.kits.length) ? ['game', 'physics2d', 'three', 'physics3d', 'jolt'].map(f => path.join(kitDir, `kit-${f}.js`)).filter(f => fs.existsSync(f)) : [];
 const OWN = (() => { try { return rj(path.join(SDIR, 'subject.json')).language || 'en'; } catch (e) { return 'en'; } })();
 // the host words of sim-spec@1 in the language of each run, as the app shows them: activity_host/host_words.json in the skill
 // (built from i18n/engine: every UI language, Claude's drafts where no reviewed word exists), the catalogs themselves in the
@@ -150,7 +158,7 @@ function tE(k, v) { return String(WORDS[k] || k).replace(/\\{(\\w+)\\}/g, functi
 function h(tag, attrs, ...kids) { const el = document.createElement(tag); for (const [k, v] of Object.entries(attrs || {})) { if (v == null || v === false) continue; if (k === 'class') el.className = v; else if (k === 'style' && typeof v === 'object') Object.assign(el.style, v); else if (k.startsWith('on')) el.addEventListener(k.slice(2), v); else el.setAttribute(k, v === true ? '' : v); } for (const kid of kids.flat()) if (kid != null && kid !== false) el.append(kid.nodeType ? kid : document.createTextNode(String(kid))); return el; }
 ${ACTP}
 window.ACTP = ACTP;
-</script>${corePath ? `<script>${inl(fs.readFileSync(corePath, 'utf8'))}</script>` : ''}${H5POK ? `<script>${inl(fs.readFileSync(playerPath, 'utf8'))}</script>` : ''}<script>
+</script>${corePath ? `<script>${inl(fs.readFileSync(corePath, 'utf8'))}</script>` : ''}${H5POK ? `<script>${inl(fs.readFileSync(playerPath, 'utf8'))}</script>` : ''}${KITFILES.map(f => `<script>${inl(fs.readFileSync(f, 'utf8'))}</script>`).join('')}<script>
 /* the typed runtimes (src/runtimes), made for this page as the app's ACT.runtime(id) makes them: what they get from their host — the words,
    the protocol, the engines and the content checks (as the app's ACT gives them) */
 var RTHOST = { t: tE, message: function (type, payload, extra) { return ACTP.out(type, payload, extra); }, check: function (raw) { return ACTP.check(raw); }, setting: function () { return undefined; }, setSetting: function () {},

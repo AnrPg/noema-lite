@@ -4,7 +4,7 @@
 import { checkBalance } from './balance.ts';
 import { checkExercise, shapeOf } from './exercise.ts';
 import { checkQuality } from './quality.ts';
-import { engineSpread, engineUses } from './activities/registry.ts';
+import { engineSpread, engineUses, gameUses, isGame } from './activities/registry.ts';
 import { QUALITY } from './rules.ts';
 import { checkI18n, type Counted } from './translation.ts';
 import { isObj, list, obj, objs, s, type Report } from './util.ts';
@@ -181,6 +181,39 @@ export function checkPack(p: unknown, expectId: unknown, opts: PackCheckOptions,
     } else if (sp.kinds < V.aim)
       W.push(
         `[${V.id}] ${String(sp.kinds)} kinds of engine (${mix}): ${String(V.min)} is the floor, not the target — aim for ${String(V.aim)} or more. Look again at the ideas still taught by a kind used elsewhere (the audit names the engines that fit each chapter) and give each the engine whose model is that idea`,
+      );
+  }
+  // pack.games: the activities of a new pack are educational minigames, not sliders feeding a plot
+  if (qual) {
+    const G = QUALITY.games,
+      gu = gameUses(p);
+    const why: string[] = [];
+    if (gu.total && gu.games / gu.total < G.minShare)
+      why.push(
+        `${String(gu.games)} of the ${String(gu.total)} uses are minigames (${String(Math.round((gu.games / gu.total) * 100))} %), at least ${String(Math.round(G.minShare * 100))} %`,
+      );
+    const bare = gu.chapters.filter(c => c.total > 0 && c.games < G.perChapter).map(c => c.id);
+    if (bare.length) why.push(`no minigame in ${bare.join(', ')}`);
+    if (why.length) {
+      const hard =
+        G.level === 'error' &&
+        ((opts.requireQuality === true && (!p.builtAt || s(p.builtAt) >= G.since)) ||
+          ((auth.by === 'claude' || auth.by === 'gemini') && !!p.builtAt && s(p.builtAt) >= G.since));
+      (hard ? E : W).push(
+        `[${G.id}] the activities are explorers more than games: ${why.join('; ')}. Make each one an educational minigame (docs/INTERACTIVE_AUTHORING.md "Minigames"): a mini-app (html-app@1) with "game" {goal, teaches, play, world, levels}, a 2D or 3D world whose things act by the model of an engine of the library and answer what the learner does in it, a goal, levels and a reported score — or ask for a missing engine with noema_request_engine`,
+      );
+    }
+    const loose = objs(obj(p.activities).items)
+      .filter(
+        a =>
+          isGame(a) &&
+          !(Array.isArray(a.engines) && a.engines.length) &&
+          !(Array.isArray(a.kits) && (a.kits.includes('physics2d') || a.kits.includes('physics3d'))),
+      )
+      .map(a => s(a.id));
+    if (loose.length)
+      W.push(
+        `[${G.id}] the minigame${loose.length === 1 ? '' : 's'} ${loose.join(', ')} list${loose.length === 1 ? 's' : ''} no engine: let an engine of the library drive the world ("engines", noema.engine) or a physics kit ("kits": physics2d, physics3d) so that what happens in the game is the tested model, not hand-written rules — or ask for one with noema_request_engine`,
       );
   }
   checkI18n(p, chapters, E, W);

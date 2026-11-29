@@ -1,0 +1,13 @@
+Game kits for noema-lite's html-app@1 minigames (docs/INTERACTIVE_GAMEKIT.md) — vendored by tools/fetch_gamekit.py.
+
+kit-game.js       noema-lite's own game kit (tools/gamekit/game.js), the app's licence.
+kit-physics2d.js  planck.js 1.5.1 — Copyright (c) Ali Shakiba, Erin Catto (Box2D); MIT licence, see LICENSE-planck.
+kit-three.js      three.js 0.187.0 — Copyright (c) 2010-2026 three.js authors; MIT licence, see LICENSE-three.
+kit-physics3d.js  cannon-es 0.20.0 — Copyright (c) 2015 cannon.js Authors, 2020 pmndrs; MIT licence, see LICENSE-cannon-es.
+kit-jolt.js       JoltPhysics.js 1.1.2 (Jolt Physics compiled to WebAssembly) — Copyright (c) 2022-2024 Jorrit Rouwe; MIT
+                  licence, see LICENSE-jolt-physics.
+
+Each file holds the library's code as a string. The app never runs it in its own page: it puts it inline in the activity's
+sandboxed frame (no network, opaque origin), allowed there by its sha256 hash. The code is unchanged but for bundling into one
+classic script (three, cannon-es: esbuild --format=iife) and, for Jolt (dist/jolt-physics.wasm.js), its last line `export default Jolt;` made `window.NoemaJolt = Jolt;`,
+`import.meta.url` (only used to find the .wasm file) made a fixed string, and the .wasm file added as base64 (window.NoemaJoltWasm).

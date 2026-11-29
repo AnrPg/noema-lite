@@ -6,6 +6,7 @@
 import type { ActivityRuntime, MountContext, ProtocolMessage, RuntimeHost, RuntimeModule, RuntimePort } from '../types.ts';
 import { declaredOf, engineBridge } from './bridge.ts';
 import { ALLOW, BuildError, buildDoc } from './doc.ts';
+import { KitError, kitScripts } from './kits.ts';
 
 export const RUNTIME = 'html-app@1';
 const ENGINE_REQUESTS = new Set(['engine:run', 'engine:check', 'sim:run']);
@@ -100,18 +101,29 @@ export function createHtmlAppRuntime(host: RuntimeHost): ActivityRuntime {
     frame.addEventListener('load', () => {
       if (++loads > 1 && !closed) onFail('navigated'); // a frame that navigates away is stopped at once
     });
-    buildDoc(act.html ?? '', nonce, act.sha256).then(
-      doc => {
-        if (closed) return;
-        frame.srcdoc = doc;
-        box.append(frame);
-      },
-      (e: unknown) => {
-        const code = e instanceof BuildError ? e.code : 'build';
-        host.warn('[noema] html-app', act.id, e instanceof BuildError ? e.code : e);
-        if (!closed) onFail(code);
-      },
-    );
+    const kits = Array.isArray(act.kits) ? act.kits.filter((k): k is string => typeof k === 'string') : [];
+    (kits.length ? kitScripts(host, kits) : Promise.resolve(undefined))
+      .then(k =>
+        buildDoc(
+          act.html ?? '',
+          nonce,
+          act.sha256,
+          k,
+          act.models && typeof act.models === 'object' ? (act.models as Record<string, unknown>) : {},
+        ),
+      )
+      .then(
+        doc => {
+          if (closed) return;
+          frame.srcdoc = doc;
+          box.append(frame);
+        },
+        (e: unknown) => {
+          const code = e instanceof BuildError ? e.code : e instanceof KitError ? 'kit' : 'build';
+          host.warn('[noema] html-app', act.id, e instanceof BuildError ? e.code : e);
+          if (!closed) onFail(code);
+        },
+      );
     return port;
   }
   return { id: RUNTIME, version: 1, mount };

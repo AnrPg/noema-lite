@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 530 250" width="530" height="250" font-family="sans-serif">
+<rect width="530" height="250" fill="#f4f4f0"/>
+<rect x="259" y="20" width="12" height="225" fill="#ddd"/>
+<rect x="205" y="239" width="120" height="6" fill="#999"/>
+<line x1="265" y1="45" x2="45" y2="85" stroke="#ccc" stroke-width="1.5"/>
+<line x1="265" y1="45" x2="485" y2="85" stroke="#ccc" stroke-width="1.5"/>
+<rect x="45" y="81" width="440" height="8" fill="#555"/>
+<circle cx="265" cy="45" r="5" fill="#222"/>
+<rect x="150" y="51" width="30" height="30" fill="#4e79a7"/><text x="165" y="70" font-size="9" text-anchor="middle" fill="#fff">2 kg</text>
+<rect x="450" y="51" width="30" height="30" fill="#59a14f"/><text x="465" y="70" font-size="9" text-anchor="middle" fill="#fff">1 kg</text>
+<text x="165" y="108" font-size="11" text-anchor="middle" fill="#555">1 m</text>
+<text x="465" y="108" font-size="11" text-anchor="middle" fill="#555">2 m</text>
+<text x="265" y="160" font-size="13" text-anchor="middle" fill="#222">2 kg × 1 m = 1 kg × 2 m</text>
+</svg>

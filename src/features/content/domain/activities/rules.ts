@@ -110,6 +110,54 @@ export const LIB_KINDS = ['scalar', 'series', 'scene', 'sound'] as const;
 export const LINE_STYLES = ['line', 'bars', 'steps', 'points'] as const;
 /** html-app@1: the engines of the library a mini-app may use ("engines": [...], docs/INTERACTIVE.md §8.1) */
 export const APP_ENGINES_MAX = 8;
+/** a minigame (user rule 2026-11-29, rule pack.games): an html-app@1 item may declare "game" — a world the learner plays in, with a
+    goal (docs/INTERACTIVE_AUTHORING.md "Minigames"). GAME_PLAY: what the learner does directly in the world (never "move a
+    slider"); GAME_KEYS: the fields of "game" */
+export const GAME_PLAY = [
+  'aim',
+  'argue',
+  'balance',
+  'bid',
+  'build',
+  'catch',
+  'connect',
+  'cut',
+  'defend',
+  'diagnose',
+  'dodge',
+  'draw',
+  'drag',
+  'explore',
+  'grow',
+  'launch',
+  'measure',
+  'mix',
+  'navigate',
+  'place',
+  'probe',
+  'rotate',
+  'route',
+  'schedule',
+  'sort',
+  'steer',
+  'time',
+  'trade',
+  'treat',
+] as const;
+export const GAME_KEYS = ['goal', 'teaches', 'play', 'world', 'levels'] as const;
+export const GAME_WORLDS = ['2d', '3d'] as const;
+export const GAME_PLAY_MAX = 6;
+export const GAME_LEVELS: readonly [number, number] = [1, 30];
+/** the game kits a mini-app may list in "kits" (docs/INTERACTIVE_GAMEKIT.md): the app's own scripts, put inline in the frame
+    before the bundle — game: NoemaGame (loop, input, theme colours, levels, score); physics2d: planck.js (window.planck);
+    three: three.js (window.THREE); physics3d: Jolt Physics (WebAssembly) with cannon-es as the fallback (NoemaGame.physics3d) */
+export const GAME_KITS = ['game', 'physics2d', 'three', 'physics3d'] as const;
+/** the 3D models of a mini-app ("models": key → an approved .glb, docs/INTERACTIVE_GAMEKIT.md "Models"): made with the skill's
+    model_new.py, shown to the learner, used only once the learner approved that very version (approved.sha256) */
+export const MODEL_KEY_RE = /^[a-z][a-z0-9-]{0,30}$/;
+export const MODELS_MAX = 8;
+export const MODEL_MAX = 2 * 1024 * 1024;
+export const MODELS_TOTAL_MAX = 6 * 1024 * 1024;
 /** engines whose model.transient times and outputs' at may be expressions */
 export const P6_TIMED = ['thermal@1', 'pid@1'] as const;
 /* twin@1's bench: the probe points of the device and its instruments */
@@ -277,6 +325,16 @@ export const ACTIVITY_RULES = {
   LIB_KINDS,
   LINE_STYLES,
   APP_ENGINES_MAX,
+  GAME_PLAY,
+  GAME_KEYS,
+  GAME_WORLDS,
+  GAME_PLAY_MAX,
+  GAME_LEVELS,
+  GAME_KITS,
+  MODEL_KEY_RE,
+  MODELS_MAX,
+  MODEL_MAX,
+  MODELS_TOTAL_MAX,
   TWIN,
   STEPPERS,
   SPEC_LIM,

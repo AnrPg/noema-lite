@@ -1,0 +1,221 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>block-tower</title>
+<style>
+  body { padding: 12px; font-size: 15px; line-height: 1.4; }
+  h1 { font-size: 17px; margin: 0 0 4px; }
+  p { margin: 6px 0; }
+  .read { color: var(--noema-ink2, #555); }
+  .bar { display: flex; flex-wrap: wrap; gap: 4px 14px; align-items: center; font-size: 14px; }
+  .lvl { font-weight: 600; }
+  .stars { letter-spacing: 2px; color: var(--noema-warn, #c90); }
+  canvas { border-radius: 10px; border: 1px solid var(--noema-line, #ddd); cursor: grab; }
+  canvas:focus-visible { outline: 2px solid var(--noema-c, #4a6fa5); outline-offset: 2px; }
+  .row { display: flex; flex-wrap: wrap; gap: 6px 14px; margin: 8px 0; align-items: center; }
+  label { display: inline-flex; gap: 4px; align-items: center; }
+  input { font: inherit; width: 5em; min-height: 36px; padding: 2px 6px; border-radius: 8px; border: 1px solid var(--noema-line, #ccc); background: var(--noema-card, #fff); color: var(--noema-ink, #222); }
+  button { font: inherit; padding: 6px 12px; min-height: 36px; border-radius: 8px; border: 1px solid var(--noema-line, #ccc); background: var(--noema-card, #fff); color: var(--noema-ink, #222); cursor: pointer; }
+  button:focus-visible, input:focus-visible { outline: 2px solid var(--noema-c, #4a6fa5); outline-offset: 2px; }
+  button.primary { background: var(--noema-c, #4a6fa5); color: var(--noema-card, #fff); border-color: var(--noema-c, #4a6fa5); }
+  button:disabled { opacity: 0.5; cursor: default; }
+  summary { cursor: pointer; color: var(--noema-ink2, #555); min-height: 36px; display: flex; align-items: center; }
+  .ok { color: var(--noema-ok, #2a7); font-weight: 600; }
+  .bad { color: var(--noema-bad, #c44); font-weight: 600; }
+</style>
+</head>
+<body>
+<h1 id="title"></h1>
+<p id="intro" class="read"></p>
+<div class="bar"><span id="lvl" class="lvl"></span><span id="goal"></span><span id="stars" class="stars" aria-hidden="true"></span></div>
+<canvas id="world"></canvas>
+<p id="where" class="read" aria-live="polite"></p>
+<p id="out" aria-live="polite"></p>
+<div class="row">
+  <button type="button" id="go" class="primary"></button>
+  <button type="button" id="next" hidden></button>
+  <button type="button" id="again" hidden></button>
+</div>
+<details id="exact">
+  <summary id="exactLabel"></summary>
+  <div class="row" id="boxes"></div>
+</details>
+<script>
+(function () {
+  'use strict';
+  // Blocks lie stacked on a table. The learner slides each one out past the table's edge, then lets go: gravity decides.
+  // A stack stays up while, at every level, the centre of mass of all the blocks above lies over the block (or the table)
+  // under them. 3D: three.js (kit three) draws, Jolt Physics (kit physics3d; cannon-es where Jolt cannot start) moves the
+  // blocks; where WebGL is missing, the same world is drawn from the side in 2D (NoemaGame.create).
+  var $ = function (id) { return document.getElementById(id); };
+  var t = function (k, v) { return noema.t(k, v); };
+  var num = function (n, d) { return noema.fmt.number(n, { maximumFractionDigits: d == null ? 2 : d }); };
+  var L = 1, H = 0.2, D = 0.5, STEP = 0.01, FALL = 3;
+  var LEVELS = [{ key: 'goal1', n: 2, target: 0.5 }, { key: 'goal2', n: 3, target: 0.75 }, { key: 'goal3', n: 4, target: 0.9 }];
+  var cv = $('world');
+  var prog = NoemaGame.progress(LEVELS.length);
+  var W = NoemaGame.three(cv, { eye: [1.3, 1.25, 3.4], target: [0, 0.3, 0], aspect: 0.6, maxHeight: 420 });
+  var game = W ? W.game : NoemaGame.create(cv, { view: [-2.4, 2.4, -1.2, 1.5], maxHeight: 420 });
+  var T = W && W.THREE;
+  var phys = null, blocks = [], sel = 0, held = null, state = 'place', exercise = false, taskLevel = 0, timer = 0, meshes = [], ready = false;
+
+  // each block: x = its centre; its overhang = how far its right end is past the table's edge (x = 0), in block lengths
+  var over = function (b) { return b.x + L / 2; };
+  function snap(v) { return Math.round(v / STEP) * STEP; }
+  function setOver(i, o) {
+    var b = blocks[i]; if (!b || state !== 'place') return;
+    b.x = Math.max(-1.6, Math.min(1.4, snap(o) - L / 2)); b.y = H / 2 + i * H; b.rot = 0; b.q = null;
+    tell(); save();
+  }
+  // the world in 3D: the table, the floor, a block mesh each
+  if (W) {
+    W.orbit({ min: 2.5, max: 9, keys: false, when: function (p) { return pickBlock(p) < 0; } });
+    var table = new T.Mesh(new T.BoxGeometry(3, 1, 1.6), W.material('muted', { roughness: 0.9 }));
+    table.position.set(-1.5, -0.5, 0); W.add(table);
+    var edge = new T.Mesh(new T.BoxGeometry(0.02, 0.02, 1.6), W.material('ink2')); edge.position.set(0, 0, 0); W.add(edge);
+    var floor = new T.Mesh(new T.BoxGeometry(12, 0.05, 6), W.material('line', { roughness: 1 })); floor.position.set(0, -1.025, 0); W.add(floor);
+    game.on('theme', function () { table.material.color = W.color('muted'); edge.material.color = W.color('ink2'); floor.material.color = W.color('line'); meshes.forEach(paint); });
+  }
+  function paint(m, i) {   // each block its own colour; the one the arrows move glows
+    m.material.color = W.color(i + 1);
+    m.material.emissive = i === sel && state === 'place' ? W.color(i + 1).multiplyScalar(0.45) : new T.Color(0);
+  }
+  function meshesFor(n) {
+    meshes.forEach(function (m) { W.scene.remove(m); }); meshes = [];
+    for (var i = 0; i < n; i++) { var m = new T.Mesh(new T.BoxGeometry(L, H * 0.98, D), W.material(i)); W.add(m); meshes.push(m); paint(m, i); }
+  }
+  function sync() {
+    if (W) meshes.forEach(function (m, i) { var b = blocks[i]; m.position.set(b.x, b.y, 0); if (b.q) m.quaternion.set(b.q.x, b.q.y, b.q.z, b.q.w); else m.quaternion.set(0, 0, 0, 1); paint(m, i); });
+  }
+  // the same world from the side, where WebGL is missing
+  if (!W) game.on('draw', function (d) {
+    d.rect(-3, 0, 3, 1, { fill: 'muted', stroke: 'line' }); d.line(-3, -1, 3, -1, { stroke: 'line' });
+    blocks.forEach(function (b, i) { d.rect(b.x, b.y, L, H * 0.98, { center: true, rot: b.rot || 0, fill: i + 1, stroke: i === sel && state === 'place' ? 'ink' : 'line', w: i === sel && state === 'place' ? 2.5 : 1 }); });
+  });
+  game.on('update', function (dt) {
+    if (state === 'fall' && phys) {
+      phys.step(dt);
+      blocks.forEach(function (b) { var p = b.body.position(), q = b.body.quaternion(); b.x = p.x; b.y = p.y; b.q = q; b.rot = 2 * Math.atan2(q.z, q.w); });
+    }
+    sync();
+  });
+
+  // pick and slide a block: in 3D along the table's long side (a ray onto the plane z = 0), in 2D straight under the pointer
+  var ray = T ? new T.Raycaster() : null, plane = T ? new T.Plane(new T.Vector3(0, 0, 1), 0) : null;
+  function worldX(p) {
+    if (!W) return p.x;
+    ray.setFromCamera(new T.Vector2(p.nx, p.ny), W.camera);
+    var hitP = new T.Vector3(); return ray.ray.intersectPlane(plane, hitP) ? hitP.x : null;
+  }
+  function pickBlock(p) {
+    if (state !== 'place') return -1;
+    if (W) { var h = W.pick(p, meshes); return h ? meshes.indexOf(h.object) : -1; }
+    for (var i = blocks.length - 1; i >= 0; i--) if (NoemaGame.hit.rect(p, blocks[i].x - L / 2, blocks[i].y - H / 2, L, H)) return i;
+    return -1;
+  }
+  game.on('down', function (p) { var i = pickBlock(p); if (i < 0) return; sel = i; var x = worldX(p); held = { i: i, dx: x == null ? 0 : blocks[i].x - x }; tell(); });
+  game.on('drag', function (p) { if (!held) return; var x = worldX(p); if (x != null) setOver(held.i, x + held.dx + L / 2); });
+  game.on('up', function () { held = null; }); game.on('cancel', function () { held = null; });
+  game.on('key', function (k, ev) {
+    if (state !== 'place') return false;
+    var f = ev && ev.shiftKey ? 5 : 1;
+    if (k === 'ArrowUp') sel = Math.min(blocks.length - 1, sel + 1);
+    else if (k === 'ArrowDown') sel = Math.max(0, sel - 1);
+    else if (k === 'ArrowRight') setOver(sel, over(blocks[sel]) + STEP * f);
+    else if (k === 'ArrowLeft') setOver(sel, over(blocks[sel]) - STEP * f);
+    else if (k === 'Enter' || k === ' ') { release(); return; }
+    else return false;
+    tell();
+  });
+
+  function tell() {
+    var b = blocks[sel]; if (!b) return;
+    $('where').textContent = t('selected', { n: sel + 1, of: blocks.length, o: num(over(b)) });
+    blocks.forEach(function (bb, i) { var inp = $('o' + i); if (inp && document.activeElement !== inp) inp.value = String(Math.round(over(bb) * 100) / 100); });
+    cv.setAttribute('aria-label', t('worldLabel', { level: prog.level + 1, list: blocks.map(function (bb, i) { return t('blockAt', { n: i + 1, o: num(over(bb)) }); }).join('; ') }));
+  }
+  function header() {
+    var Lv = LEVELS[prog.level];
+    $('lvl').textContent = t('level', { n: prog.level + 1, of: LEVELS.length });
+    $('goal').textContent = t(Lv.key, { n: Lv.n, target: num(Lv.target) });
+    $('stars').textContent = prog.stars();
+  }
+  function save() { prog.save({ over: blocks.map(over) }); }
+  function build(saved) {
+    if (timer) { clearTimeout(timer); timer = 0; }
+    clearBodies();
+    var Lv = LEVELS[prog.level];
+    blocks = []; for (var i = 0; i < Lv.n; i++) blocks.push({ x: -L / 2 - 0.2, y: H / 2 + i * H, rot: 0, q: null });
+    if (saved) saved.slice(0, Lv.n).forEach(function (o, i) { if (isFinite(o)) blocks[i].x = Math.max(-1.6, Math.min(1.4, snap(o) - L / 2)); });
+    sel = Lv.n - 1; state = 'place'; held = null;
+    if (W) meshesFor(Lv.n);
+    var box = $('boxes'); box.textContent = '';
+    blocks.forEach(function (b, i) {
+      var lab = document.createElement('label'), sp = document.createElement('span'), inp = document.createElement('input');
+      sp.textContent = t('overOf', { n: i + 1 }); inp.id = 'o' + i; inp.type = 'number'; inp.step = String(STEP); inp.min = '-1.1'; inp.max = '1.9';
+      inp.addEventListener('input', function () { var v = Number(inp.value); if (inp.value !== '' && isFinite(v)) { sel = i; setOver(i, v); } });
+      lab.append(sp, ' ', inp); box.append(lab);
+    });
+    document.body.removeAttribute('data-done');
+    $('go').disabled = !phys; $('next').hidden = true; $('again').hidden = true; $('out').textContent = ''; $('out').className = '';
+    header(); tell(); sync(); game.redraw();
+  }
+  function clearBodies() { blocks.forEach(function (b) { if (b.body && phys) phys.remove(b.body); b.body = null; }); }
+
+  // let go: every block becomes a body of the physics engine, the world runs for 3 seconds, and the stack stands or falls
+  function release() {
+    if (state !== 'place' || !phys) return;
+    state = 'fall'; $('go').disabled = true;
+    blocks.forEach(function (b) { b.y0 = b.y; b.x0 = b.x; b.body = phys.add.box(b.x, b.y, 0, L, H * 0.98, D, { mass: 1, friction: 0.8 }); });
+    noema.event('release', { level: prog.level + 1, over: blocks.map(over) });
+    if (game.reducedMotion) { game.advance(FALL); judge(); } else timer = setTimeout(judge, FALL * 1000);
+  }
+  function judge() {
+    timer = 0;
+    var Lv = LEVELS[prog.level], fell = blocks.some(function (b) { return b.y < b.y0 - 0.08 || Math.abs(b.x - b.x0) > 0.08; });
+    var top = blocks[blocks.length - 1], o = over(top), ok = !fell && o >= Lv.target - 1e-9;
+    var out = $('out'); out.className = ok ? 'ok' : 'bad';
+    out.textContent = fell ? t('fell') : ok ? t('stands', { o: num(o) }) : t('short', { o: num(o), target: num(Lv.target) });
+    if (ok) prog.win(1);
+    var lv = exercise ? taskLevel : prog.level;
+    if (!exercise || prog.level === lv)
+      prog.report({ score: ok ? 1 : fell ? 0.2 : Math.max(0, Math.min(1, o / Lv.target)) * 0.6, passed: ok && prog.level === lv,
+        detail: 'level ' + (prog.level + 1) + ' overhangs ' + blocks.map(function (b) { return b.x0 + L / 2; }).join(' ') + (fell ? ' fell' : ''), say: out.textContent });
+    state = 'done';
+    $('next').hidden = !(ok && !exercise && prog.level < LEVELS.length - 1); $('again').hidden = false;
+    document.body.setAttribute('data-done', ok ? 'stands' : fell ? 'fell' : 'short');
+    header();
+  }
+  function toLevel(n) { prog.go(n); build(); }
+  $('go').addEventListener('click', release);
+  $('next').addEventListener('click', function () { toLevel(prog.level + 1); cv.focus(); });
+  $('again').addEventListener('click', function () { var o = blocks.map(function (b) { return b.x0 != null ? b.x0 + L / 2 : over(b); }); build(o); cv.focus(); });
+
+  function words() {
+    $('title').textContent = t('title'); $('intro').textContent = t('intro');
+    $('go').textContent = t('go'); $('next').textContent = t('next'); $('again').textContent = t('again'); $('exactLabel').textContent = t('exact');
+    blocks.forEach(function (b, i) { var lab = $('o' + i) && $('o' + i).previousSibling; while (lab && lab.nodeType !== 1) lab = lab.previousSibling; if (lab) lab.textContent = t('overOf', { n: i + 1 }); });
+    header(); tell();
+  }
+  noema.ready.then(function () {
+    exercise = !!noema.exercise;
+    var task = noema.task || {};
+    taskLevel = Math.max(1, Math.min(LEVELS.length, Math.round(Number(task.level) || 1))) - 1;
+    if (!exercise && prog.restore()) build(prog.extra.over); else toLevel(exercise ? taskLevel : 0);
+    words(); noema.on('locale', words);
+    game.start();
+    NoemaGame.physics3d({ gravity: -9.81 }).then(function (P) {
+      phys = P;
+      P.add.box(-1.5, -0.5, 0, 3, 1, 1.6, { static: true, friction: 0.8 });   // the table, its edge at x = 0
+      P.add.ground(-1);
+      $('go').disabled = state !== 'place';
+      noema.event('physics', { engine: P.engine });
+      document.body.setAttribute('data-engine', P.engine);
+      document.body.setAttribute('data-ready', '1');
+    }, function (e) { $('out').textContent = t('noPhysics'); noema.error('physics', String(e && e.message || e).slice(0, 200)); });
+  });
+})();
+</script>
+</body>
+</html>

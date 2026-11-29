@@ -1,0 +1,15 @@
+{ "cases": [
+ { "name": "level 1: a horizontal shot at speed 0.85 lands on the beacon 40° round", "exercise": "ch01-e950", "task": { "level": 1 },
+   "steps": [{ "waitFor": "body[data-ready]" }, { "set": "#ang", "value": "0" }, { "set": "#spd", "value": "0.85" }, { "click": "#fire" }, { "waitFor": "body[data-shot]" }],
+   "expect": { "passed": true } },
+ { "name": "level 1: too slow falls short of the beacon", "exercise": "ch01-e950", "task": { "level": 1 },
+   "steps": [{ "waitFor": "body[data-ready]" }, { "set": "#ang", "value": "0" }, { "set": "#spd", "value": "0.6" }, { "click": "#fire" }, { "waitFor": "body[data-shot]" }],
+   "expect": { "passed": false } },
+ { "name": "level 3: speed 0.97 goes round the planet (an orbit)", "exercise": "ch01-e951", "task": { "level": 3 },
+   "steps": [{ "waitFor": "body[data-ready]" }, { "set": "#ang", "value": "0" }, { "set": "#spd", "value": "0.97" }, { "click": "#fire" }, { "waitFor": "body[data-shot]" }],
+   "expect": { "passed": true } },
+ { "name": "level 3: speed 1.4 escapes, no orbit", "exercise": "ch01-e951", "task": { "level": 3 },
+   "steps": [{ "waitFor": "body[data-ready]" }, { "set": "#ang", "value": "0" }, { "set": "#spd", "value": "1.4" }, { "click": "#fire" }, { "waitFor": "body[data-shot]" }],
+   "expect": { "passed": false } },
+ { "name": "explorer: the level and the aim are saved", "steps": [{ "waitFor": "body[data-ready]" }, { "set": "#spd", "value": "0.7", "wait": 500 }], "expect": { "state": ["level", "won", "ang", "spd"] } }
+] }
