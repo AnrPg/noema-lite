@@ -1,0 +1,22 @@
+{
+ "title": "Stapel über die Kante",
+ "intro": "Auf einem Tisch liegen gestapelte Klötze. Zieh jeden Klotz am Tisch entlang über die Kante hinaus (dreh die Ansicht, indem du die leere Fläche ziehst), und lass dann los: Die Schwerkraft entscheidet, ob der Stapel steht.",
+ "level": "Stufe {n} von {of}",
+ "goal1": "Bring mit {n} Klötzen den obersten {target} Klotzlängen über die Kante.",
+ "goal2": "Komm mit {n} Klötzen {target} Klotzlängen über die Kante.",
+ "goal3": "Komm mit {n} Klötzen {target} Klotzlängen über die Kante: Der oberste Klotz hängt ganz in der Luft.",
+ "selected": "Klotz {n} von {of} (von unten gezählt) ragt {o} Klotzlängen über die Kante.",
+ "blockAt": "Klotz {n} ragt {o} hinaus",
+ "worldLabel": "Stufe {level}: ein Stapel Klötze auf einem Tisch: {list}.",
+ "overOf": "Klotz {n}, über der Kante",
+ "go": "Loslassen",
+ "next": "Nächste Stufe",
+ "again": "Noch einmal",
+ "exact": "Mit Zahlen platzieren (in Klotzlängen, negativ = noch über dem Tisch)",
+ "fell": "Der Stapel ist gefallen: Irgendwo ragten die oberen Klötze weiter hinaus als der Klotz, der sie trägt.",
+ "stands": "Er steht! Der oberste Klotz ragt {o} Klotzlängen über die Kante.",
+ "short": "Er steht, aber der oberste Klotz ragt nur {o} der {target} Klotzlängen hinaus.",
+ "noPhysics": "Die Physik dieser Welt konnte hier nicht starten.",
+ "gameGoal": "Staple die Klötze so, dass der oberste möglichst weit über die Tischkante ragt, ohne dass der Stapel fällt.",
+ "gameIdea": "Ein Stapel steht, solange auf jeder Ebene der Schwerpunkt aller Klötze darüber über dem Klotz darunter liegt: Jeder tiefere Klotz darf weniger hinausragen (1/2, dann 1/4, 1/6, 1/8 eines Klotzes)."
+}

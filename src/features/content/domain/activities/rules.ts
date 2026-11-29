@@ -148,6 +148,16 @@ export const GAME_KEYS = ['goal', 'teaches', 'play', 'world', 'levels'] as const
 export const GAME_WORLDS = ['2d', '3d'] as const;
 export const GAME_PLAY_MAX = 6;
 export const GAME_LEVELS: readonly [number, number] = [1, 30];
+/** the game kits a mini-app may list in "kits" (docs/INTERACTIVE_GAMEKIT.md): the app's own scripts, put inline in the frame
+    before the bundle — game: NoemaGame (loop, input, theme colours, levels, score); physics2d: planck.js (window.planck);
+    three: three.js (window.THREE); physics3d: Jolt Physics (WebAssembly) with cannon-es as the fallback (NoemaGame.physics3d) */
+export const GAME_KITS = ['game', 'physics2d', 'three', 'physics3d'] as const;
+/** the 3D models of a mini-app ("models": key → an approved .glb, docs/INTERACTIVE_GAMEKIT.md "Models"): made with the skill's
+    model_new.py, shown to the learner, used only once the learner approved that very version (approved.sha256) */
+export const MODEL_KEY_RE = /^[a-z][a-z0-9-]{0,30}$/;
+export const MODELS_MAX = 8;
+export const MODEL_MAX = 2 * 1024 * 1024;
+export const MODELS_TOTAL_MAX = 6 * 1024 * 1024;
 /** engines whose model.transient times and outputs' at may be expressions */
 export const P6_TIMED = ['thermal@1', 'pid@1'] as const;
 /* twin@1's bench: the probe points of the device and its instruments */
@@ -320,6 +330,11 @@ export const ACTIVITY_RULES = {
   GAME_WORLDS,
   GAME_PLAY_MAX,
   GAME_LEVELS,
+  GAME_KITS,
+  MODEL_KEY_RE,
+  MODELS_MAX,
+  MODEL_MAX,
+  MODELS_TOTAL_MAX,
   TWIN,
   STEPPERS,
   SPEC_LIM,

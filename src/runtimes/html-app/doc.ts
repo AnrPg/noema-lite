@@ -11,10 +11,11 @@ import { bootstrap } from './bootstrap.ts';
 
 /* i18n-ignore-start */ // code
 
-export const CSP = (hashes: readonly string[]): string =>
+/** wasm: the frame may compile WebAssembly ('wasm-unsafe-eval': only for the kit physics3d's Jolt Physics; never eval) */
+export const CSP = (hashes: readonly string[], wasm = false): string =>
   [
     "default-src 'none'",
-    'script-src ' + hashes.map(x => `'sha256-${x}'`).join(' '),
+    'script-src ' + hashes.map(x => `'sha256-${x}'`).join(' ') + (wasm ? " 'wasm-unsafe-eval'" : ''),
     "style-src 'unsafe-inline'",
     'img-src data: blob:',
     'font-src data:',
@@ -68,8 +69,18 @@ const enc = (text: string): Uint8Array<ArrayBuffer> => new TextEncoder().encode(
 const sha256 = async (text: string): Promise<string> =>
   btoa(String.fromCharCode(...new Uint8Array(await crypto.subtle.digest('SHA-256', enc(text)))));
 
-/** the author's file → the document for srcdoc (async: the script hashes); throws a BuildError on what cannot run */
-export async function buildDoc(html: unknown, nonce: string, want: unknown): Promise<string> {
+const kitHashes = new Map<string, Promise<string>>(); // a kit is the same text every time: hash it once
+
+/** the author's file → the document for srcdoc (async: the script hashes); throws a BuildError on what cannot run. kits: the
+    code of the game kits it lists (kits.ts), run before the author's scripts, as they are (no loop guard: the app's own pinned
+    code); wasm: the frame may compile WebAssembly (Jolt); models: the item's approved .glb models (key → {glb}), put in as data blocks */
+export async function buildDoc(
+  html: unknown,
+  nonce: string,
+  want: unknown,
+  kits: { readonly scripts: readonly string[]; readonly wasm: boolean } = { scripts: [], wasm: false },
+  models: Readonly<Record<string, unknown>> = {},
+): Promise<string> {
   if (typeof html !== 'string' || !html.trim()) throw new BuildError('empty');
   if (enc(html).length > MAX_BYTES) throw new BuildError('size');
   if (typeof crypto === 'undefined' || !(crypto.subtle as SubtleCrypto | undefined)) throw new BuildError('crypto');
@@ -93,7 +104,14 @@ export async function buildDoc(html: unknown, nonce: string, want: unknown): Pro
   }
   const boot = bootstrap(nonce),
     guard = guardRuntime(G, 1500, "function(){try{window.noema&&window.noema.error('runaway','the activity ran too long')}catch(e){}}");
-  hashes.unshift(await sha256(boot), await sha256(guard));
+  const kh = await Promise.all(
+    kits.scripts.map(k => {
+      let h = kitHashes.get(k);
+      if (!h) kitHashes.set(k, (h = sha256(k)));
+      return h;
+    }),
+  );
+  hashes.unshift(await sha256(boot), await sha256(guard), ...kh);
   const add = (tag: string, attrs: Readonly<Record<string, string>>, text?: string): HTMLElement => {
     const e = doc.createElement(tag);
     for (const [k, v] of Object.entries(attrs)) e.setAttribute(k, v);
@@ -102,9 +120,10 @@ export async function buildDoc(html: unknown, nonce: string, want: unknown): Pro
   };
   const first = [
     add('meta', { charset: 'utf-8' }),
-    add('meta', { 'http-equiv': 'Content-Security-Policy', content: CSP(hashes) }),
+    add('meta', { 'http-equiv': 'Content-Security-Policy', content: CSP(hashes, kits.wasm) }),
     add('script', {}, boot),
     add('script', {}, guard),
+    ...kits.scripts.map(k => add('script', {}, k)),
   ];
   if (!doc.querySelector('meta[name="viewport"]'))
     first.push(add('meta', { name: 'viewport', content: 'width=device-width, initial-scale=1' }));
@@ -116,12 +135,18 @@ export async function buildDoc(html: unknown, nonce: string, want: unknown): Pro
     ),
   );
   doc.head.prepend(...first);
+  // the approved .glb models ("models"): data blocks, which never run, read by the game kit (NoemaGame.model)
+  for (const [k, m] of Object.entries(models)) {
+    const glb = m && typeof m === 'object' ? (m as { glb?: unknown }).glb : null;
+    if (/^[a-z][a-z0-9-]{0,30}$/.test(k) && typeof glb === 'string' && /^[A-Za-z0-9+/=\s]+$/.test(glb))
+      doc.head.append(add('script', { type: 'application/x-noema-glb', id: 'noema-model-' + k }, glb));
+  }
   const inner = '<!doctype html>' + doc.documentElement.outerHTML;
   // the wrapper: no scripts of its own; its policy (inherited by the mini-app's srcdoc) blocks every navigation of the inner frame
   const w = document.implementation.createHTMLDocument('');
   const wm = w.createElement('meta');
   wm.setAttribute('http-equiv', 'Content-Security-Policy');
-  wm.setAttribute('content', CSP(hashes));
+  wm.setAttribute('content', CSP(hashes, kits.wasm));
   const ws = w.createElement('style');
   ws.textContent =
     'html,body{margin:0;height:100%;overflow:hidden;background:transparent}iframe{display:block;border:0;width:100%;height:100%}';

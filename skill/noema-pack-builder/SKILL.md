@@ -143,7 +143,17 @@ and every upload refuse a pack that fails it; INTERACTIVE_AUTHORING.md "Every ac
 - ≥ 80 % of the uses and one in every chapter with an activity are minigames; an explorer (sim-spec@1, Python, H5P, an outside
   page) only where reading the plot itself is the skill;
 - no engine models the world → `noema_request_engine` (what it must compute, inputs, outputs, sources), and build the game on the
-  closest engine meanwhile.
+  closest engine meanwhile;
+- build it on the **game kits** (`"kits"`, references/INTERACTIVE_GAMEKIT.md): `game` (NoemaGame: loop, input, theme colours, levels,
+  score), `physics2d` (planck.js: things that push, fall, swing, collide), `three` + `physics3d` (a 3D world; Jolt Physics, cannon-es
+  where Jolt cannot start; a 2D view where WebGL is missing) — start from `--from balance-beam` (2D physics) or `--from block-tower` (3D);
+- a **3D model** (an organ, a machine part, a molecule) only when the game needs a real-looking object (shapes built in code
+  otherwise): `python3 scripts/model_new.py work/<id> <activity-id> <key> recipe.py --what "…"` makes it in Blender as a DRAFT and draws
+  it (`models/<key>.v<N>/sheet.png`). **You MUST show the learner that sheet and say what the model is (parts, sizes, what moves, the
+  source you checked it against), then STOP and wait for their answer.** Every change they ask for is a new run (version N+1): tell
+  them "version N+1 is ready for review" with its new pictures. Only on their explicit yes to version N:
+  `python3 scripts/model_approve.py work/<id> <activity-id> <key> N`. make_pack.py and the app refuse a model that is not approved
+  in exactly its current version — never approve one yourself, never on a guess of what the learner wants.
 
 **And every pack — every Roadmap node on its own — uses a heterogeneous mix of engines, each chosen as the best fit for its idea**
 (rule `pack.engines`, Q9 of CONTENT_SPEC.md; make_pack.py and every upload refuse a pack that fails it):
@@ -165,6 +175,8 @@ a decision with consequences. Never for a fact or a static diagram.
 ```bash
 python3 scripts/activity_new.py work/<id> <activity-id> --from newton-cannon   # A MINIGAME (also the default without --from): a canvas world on ode@1, drag to aim and fire, 3 levels, a number panel, tests.json — change the world, the engine's model, the levels
 python3 scripts/activity_new.py work/<id> <activity-id> --from cheapest-route  # a minigame on graph@1 (an SVG map, a route to choose)
+python3 scripts/activity_new.py work/<id> <activity-id> --from balance-beam    # a minigame on the game kits: NoemaGame + 2D physics (planck.js), drag blocks onto a lever
+python3 scripts/activity_new.py work/<id> <activity-id> --from block-tower     # a 3D minigame: three.js + 3D physics (Jolt, cannon-es fallback), a 2D side view without WebGL
 python3 scripts/activity_new.py work/<id> <activity-id> --runtime sim-spec@1   # rarely, an explorer (rc-lowpass): spec.json, strings, tests.json, a fallback picture — only where reading the plot itself is the skill
 python3 scripts/activity_new.py work/<id> <activity-id> --from rc-transient     # a circuit (circuit-mna@1): a netlist, R and C on sliders, a scope trace
 python3 scripts/activity_new.py work/<id> <activity-id> --from led-bench        # a fault-finding bench: a hidden fault, multimeter/scope/logic, a diagnosis graded by checks

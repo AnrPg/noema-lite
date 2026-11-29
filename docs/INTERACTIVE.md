@@ -9,7 +9,7 @@ The decisions and the spikes behind this page are in `docs/adr/001-interactive-a
 fault-finding bench: `docs/INTERACTIVE_CIRCUIT.md`. The heat, control-loop, radio and IoT-twin engines:
 `docs/INTERACTIVE_ENGINES.md`. The engine library (the canonical way: general engines for every field, and requests for new
 engines): `docs/INTERACTIVE_LIBRARY.md`. Python (`py-module@1`): `docs/INTERACTIVE_PYTHON.md`. H5P packages (`h5p@1`):
-`docs/INTERACTIVE_H5P.md`. WebAssembly modules: `docs/INTERACTIVE_WASM.md`. Outside pages (PhET, GeoGebra, Desmos):
+`docs/INTERACTIVE_H5P.md`. The game kits of minigames (2D/3D physics, three.js, Blender models): `docs/INTERACTIVE_GAMEKIT.md`. WebAssembly modules: `docs/INTERACTIVE_WASM.md`. Outside pages (PhET, GeoGebra, Desmos):
 `docs/INTERACTIVE_EMBED.md`. The learning record export: `docs/INTERACTIVE_XAPI.md`.
 
 Activities are optional. A chapter without them is complete; a chapter with them still needs every rule of
@@ -78,6 +78,11 @@ pid-tune, lora-link or sensor-node from the other references of `tools/activitie
     "capabilities": ["state", "events", "resize", "result", "announce"],   // + "hints"
     "height": 360,                           // optional default height in px (a block can set its own)
     "engines": ["graph@1"],                  // html-app@1 only, optional: the engines of the library the mini-app uses (§8.1)
+    "kits": ["game", "physics2d"],           // html-app@1 only, optional: the game kits put in its frame — game, physics2d, three,
+                                             //   physics3d (docs/INTERACTIVE_GAMEKIT.md)
+    "models": { "heart": { "file": "activities/<id>/models/heart.glb", "version": 2, "what": "…", "approved": { … } } },
+                                             // html-app@1 only, optional: 3D models made in Blender (model_new.py) and approved by the
+                                             //   learner (model_approve.py); the pack carries each .glb inline (glb, sha256, bytes)
     "game": { "goal": "gameGoal", "teaches": "gameIdea", "play": ["route"], "world": "2d", "levels": 3 },
                                              // html-app@1 only: a minigame (rule pack.games; docs/INTERACTIVE_AUTHORING.md "The game
                                              //   declaration"): goal and teaches are string keys, play 1–6 verbs, 2d or 3d, 1–30 levels

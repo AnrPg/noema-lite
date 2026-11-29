@@ -145,6 +145,15 @@ if acts:
             if rest: e['h5pByLocale'] = rest
         if isinstance(x.get('html'), str):
             e['entry'] = f'activities/{aid}/app.html'; open(os.path.join(ad, 'app.html'), 'w', encoding='utf-8', newline='').write(x['html'])
+        if isinstance(x.get('models'), dict):   # html-app@1 3D models: each .glb back as a file (activities/<id>/models/<key>.glb), its version and approval kept
+            ms = {}
+            for k, m in x['models'].items():
+                if not (isinstance(m, dict) and isinstance(m.get('glb'), str) and re.fullmatch(r'[a-z][a-z0-9-]{0,30}', str(k))): continue
+                try: raw = base64.b64decode(m['glb'], validate=True)
+                except Exception: print(f'⚠️ activity {aid}: model {k} is not valid base64, skipped'); continue
+                os.makedirs(os.path.join(ad, 'models'), exist_ok=True); open(os.path.join(ad, 'models', f'{k}.glb'), 'wb').write(raw)
+                ms[k] = {**{kk: vv for kk, vv in m.items() if kk != 'glb'}, 'file': f'activities/{aid}/models/{k}.glb'}
+            e['models'] = ms
         if 'spec' in x:   # sim-spec@1: the spec is data (activities/<id>/spec.json); wasm-module@1: its own spec, beside module.wasm
             e['entry'] = f'activities/{aid}/spec.json'; json.dump(x['spec'], open(os.path.join(ad, 'spec.json'), 'w', encoding='utf-8'), ensure_ascii=False, indent=1)
         if isinstance(x.get('wasm'), str):   # wasm-module@1: the module back as bytes (activities/<id>/module.wasm; make_pack.py writes base64 + sha256 + bytes again)

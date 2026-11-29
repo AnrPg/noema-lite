@@ -15,7 +15,12 @@ import {
   FALLBACK_MIN,
   FORMAT,
   GAME_KEYS,
+  GAME_KITS,
   GAME_LEVELS,
+  MODEL_KEY_RE,
+  MODEL_MAX,
+  MODELS_MAX,
+  MODELS_TOTAL_MAX,
   GAME_PLAY,
   GAME_PLAY_MAX,
   GAME_WORLDS,
@@ -68,6 +73,95 @@ export function checkAppEngines(a: Obj): string[] {
   for (const x of used) if (!hv.includes(x)) E.push(`the bundle uses the engine ${qv(x)}: list it in "engines"`);
   return E;
 }
+/** the game kits an html-app@1 item lists (its "kits"; only known names) */
+export const kitsOf = (a: unknown): string[] =>
+  isObj(a) && a.runtime === 'html-app@1' && Array.isArray(a.kits)
+    ? (a.kits as unknown[]).filter((k): k is string => typeof k === 'string' && (GAME_KITS as readonly string[]).includes(k))
+    : [];
+/** what each kit gives the bundle: a bundle that uses it must list the kit */
+const KIT_USE: Readonly<Record<string, RegExp>> = {
+  game: /\bNoemaGame\b/,
+  physics2d: /\bplanck\.|\bNoemaGame\.physics\(/,
+  three: /\bTHREE\.|\bNoemaGame\.three\(/,
+  physics3d: /\bCANNON\.|\bNoemaJolt\b|\bNoemaGame\.physics3d\(/,
+};
+/** the "kits" of an html-app@1 item (docs/INTERACTIVE_GAMEKIT.md): some of game, physics2d, three, physics3d — each kit the bundle uses */
+export function checkKits(a: Obj): string[] {
+  const ks = a.kits;
+  if (ks == null) {
+    const h = typeof a.html === 'string' ? a.html : '';
+    return Object.keys(KIT_USE)
+      .filter(k => KIT_USE[k]?.test(h))
+      .map(k => `the bundle uses the game kit ${qv(k)}: list it in "kits"`);
+  }
+  if (a.runtime !== 'html-app@1') return ['kits: only a mini-app (html-app@1) lists game kits'];
+  if (!(Array.isArray(ks) && ks.length >= 1 && ks.every(x => typeof x === 'string')))
+    return [`kits must be a list of game kits (${GAME_KITS.join(', ')})`];
+  const E: string[] = [];
+  for (const x of ks)
+    if (!(GAME_KITS as readonly string[]).includes(x)) E.push(`kits: ${qv(x)} is not a game kit (${GAME_KITS.join(', ')})`);
+  if (new Set(ks).size !== ks.length) E.push('kits lists a kit twice');
+  const h = typeof a.html === 'string' ? a.html : '';
+  for (const k of Object.keys(KIT_USE))
+    if (!ks.includes(k) && KIT_USE[k]?.test(h)) E.push(`the bundle uses the game kit ${qv(k)}: list it in "kits"`);
+  if ((ks.includes('physics2d') || ks.includes('physics3d')) && /\bNoemaGame\.physics3?d?\(/.test(h) && !ks.includes('game'))
+    E.push('kits: NoemaGame.physics / physics3d come with the kit "game": list it too');
+  return E;
+}
+/** the "models" of an html-app@1 item (docs/INTERACTIVE_GAMEKIT.md "Models"): key → { glb (base64 .glb), sha256, bytes, version,
+    approved: { version, sha256, at, by } } — each one a glTF binary the learner approved in exactly this version; every
+    model the bundle loads (.model('key')) among them */
+export function checkModels(a: Obj): string[] {
+  const ms = a.models,
+    h = typeof a.html === 'string' ? a.html : '';
+  const used = [...new Set([...h.matchAll(/\.model\(\s*(['"])([^'"\n]{1,40})\1/g)].map(m => m[2] ?? ''))];
+  if (ms == null) return used.map(k => `the bundle loads the model ${qv(k)}: list it in "models"`);
+  if (a.runtime !== 'html-app@1') return ['models: only a mini-app (html-app@1) has 3D models'];
+  if (!isObj(ms) || !Object.keys(ms).length) return ['models must be {key: an approved .glb model} (python3 model_new.py)'];
+  const E: string[] = [],
+    keys = Object.keys(ms);
+  if (keys.length > MODELS_MAX) E.push(`models: at most ${String(MODELS_MAX)} models in one activity`);
+  let total = 0;
+  for (const k of keys) {
+    const m = ms[k],
+      w = `model ${qv(k)}`;
+    if (!MODEL_KEY_RE.test(k)) E.push(`${w}: a key is lower-case letters, digits and - (1–31, a letter first)`);
+    if (!isObj(m)) {
+      E.push(`${w}: must be {glb, sha256, bytes, version, approved}`);
+      continue;
+    }
+    let b: Uint8Array | null = null;
+    try {
+      b = typeof m.glb === 'string' ? fromBase64(m.glb) : null;
+    } catch {
+      b = null;
+    }
+    if (!b) {
+      E.push(`${w}: glb (the .glb file in base64) is missing`);
+      continue;
+    }
+    total += b.length;
+    if (b.length > MODEL_MAX)
+      E.push(
+        `${w}: ${String(Math.round(b.length / 1024))} KB, at most ${String(MODEL_MAX / 1048576)} MB (fewer polygons, smaller textures)`,
+      );
+    if (!(b.length >= 12 && b[0] === 0x67 && b[1] === 0x6c && b[2] === 0x54 && b[3] === 0x46))
+      E.push(`${w}: not a binary glTF file (.glb)`);
+    const sum = sha256Hex(b);
+    if (m.sha256 !== sum) E.push(`${w}: sha256 does not match the .glb file`);
+    if (m.bytes !== b.length) E.push(`${w}: bytes does not match the .glb file`);
+    if (!(Number.isInteger(m.version) && (m.version as number) >= 1)) E.push(`${w}: version must be a whole number >= 1`);
+    const ap = m.approved;
+    if (!(isObj(ap) && ap.sha256 === sum && ap.version === m.version && isStr(ap.at) && isStr(ap.by)))
+      E.push(
+        `${w}: version ${String(m.version)} is a draft the learner has not approved — show the learner its pictures and what it is (model_new.py), change it until they say it is right, and only on their yes run model_approve.py`,
+      );
+  }
+  if (total > MODELS_TOTAL_MAX)
+    E.push(`models: ${String(Math.round(total / 1048576))} MB together, at most ${String(MODELS_TOTAL_MAX / 1048576)} MB`);
+  for (const k of used) if (!keys.includes(k)) E.push(`the bundle loads the model ${qv(k)}: list it in "models"`);
+  return E;
+}
 /** isGame(item) → an html-app@1 item that declares "game" (rule pack.games): a minigame, not a knob-and-plot explorer */
 export const isGame = (a: unknown): boolean => isObj(a) && a.runtime === 'html-app@1' && isObj(a.game);
 /** checkGame(item) → the problems of a minigame's "game" (docs/INTERACTIVE_AUTHORING.md "Minigames"): its goal and the idea it
@@ -113,14 +207,27 @@ export function checkGame(a: Obj): string[] {
   const caps = Array.isArray(a.capabilities) ? a.capabilities : [];
   if (!caps.includes('result')) E.push('game: a minigame reports how the learner did (capabilities must include "result"; noema.result)');
   if (typeof a.html === 'string') {
-    const h = a.html;
+    const h = a.html,
+      kits = kitsOf(a),
+      kit = kits.includes('game') && /\bNoemaGame\.(create|three)\(/.test(h); // the kit's loop and input
     if (!/<canvas\b|<svg\b/i.test(h)) E.push('game: the bundle draws no world (a <canvas> or an <svg>)');
-    if (!/\brequestAnimationFrame\s*\(/.test(h))
-      E.push('game: nothing in the world acts on its own (animate it with requestAnimationFrame)');
-    if (!/addEventListener\(\s*(['"])(pointer|mouse|touch|key|wheel)[a-z]*\1/.test(h))
-      E.push('game: the world does not answer the learner directly (pointer, touch or key events on the world)');
-    if (g.world === '3d' && !/getContext\(\s*(['"])(webgl2?|experimental-webgl)\1/.test(h))
-      E.push('game: a 3d world draws with WebGL (getContext("webgl2") or "webgl"), with a 2d picture where WebGL is missing');
+    if (!kit && !/\brequestAnimationFrame\s*\(/.test(h))
+      E.push('game: nothing in the world acts on its own (animate it with requestAnimationFrame, or the kit "game": NoemaGame.create)');
+    if (
+      !/addEventListener\(\s*(['"])(pointer|mouse|touch|key|wheel)[a-z]*\1/.test(h) &&
+      !(kit && /\.on\(\s*(['"])(down|up|move|drag|tap|key)\1/.test(h))
+    )
+      E.push(
+        "game: the world does not answer the learner directly (pointer, touch or key events on the world, or the kit's game.on('drag' | 'tap' | 'key' …))",
+      );
+    if (
+      g.world === '3d' &&
+      !/getContext\(\s*(['"])(webgl2?|experimental-webgl)\1/.test(h) &&
+      !(kits.includes('three') && /\bNoemaGame\.three\(|\bnew\s+THREE\.WebGLRenderer\b/.test(h))
+    )
+      E.push(
+        'game: a 3d world draws with WebGL (the kit "three": NoemaGame.three, or getContext("webgl2") or "webgl"), with a 2d picture where WebGL is missing',
+      );
   }
   return E;
 }
@@ -157,8 +264,8 @@ export function needRequires(itemsIn: unknown, lib?: unknown): string[] {
   return ['activities/v1', ...rts, ...engs];
 }
 /** the kinds of engine of one activity (QUALITY.engines): an engine (a sim-spec@1 engine, formula@1 included, the engines of its
-    parts, the engines a mini-app lists, wasm-module@1's) or a runtime with no engine of its own (a mini-app without engines,
-    py-module@1, h5p@1, external-embed@1) */
+    parts, the engines a mini-app lists and its physics kits, wasm-module@1's) or a runtime with no engine of its own (a mini-app
+    without engines or physics, py-module@1, h5p@1, external-embed@1) */
 function kindsOf(a: unknown, parts: unknown): string[] {
   if (!isObj(a) || typeof a.runtime !== 'string') return [];
   const rt = a.runtime;
@@ -171,7 +278,13 @@ function kindsOf(a: unknown, parts: unknown): string[] {
     ];
   if (rt === WASM) return [WASM_ENGINE];
   if (rt === 'html-app@1') {
-    const es = appEngines(a);
+    // the engines it lists, and its physics kits (2D and 3D physics are models of their own: kit:physics2d, kit:physics3d)
+    const es = [
+      ...appEngines(a),
+      ...kitsOf(a)
+        .filter(k => k === 'physics2d' || k === 'physics3d')
+        .map(k => 'kit:' + k),
+    ];
     return es.length ? [...new Set(es)] : [rt];
   }
   return [rt];
@@ -450,6 +563,8 @@ export function createActivityChecks(env: CheckEnv) {
         if (!(Number.isInteger(a.stateVersion) && (a.stateVersion as number) >= 1))
           E.push(`${w}: stateVersion must be a whole number >= 1`);
         if (rt !== 'html-app@1' && a.game != null) E.push(...checkGame(a).map(m => `${w}: ${m}`));
+        if (rt !== 'html-app@1' && a.models != null) E.push(`${w}: models: only a mini-app (html-app@1) has 3D models`);
+        if (rt !== 'html-app@1' && a.kits != null) E.push(`${w}: kits: only a mini-app (html-app@1) lists game kits`);
         if (rt !== 'html-app@1' && a.engines != null)
           E.push(`${w}: engines: only an html-app@1 item lists engines (a sim-spec@1 spec names its engine in spec.engine)`);
         const caps = a.capabilities ?? [];
@@ -473,6 +588,8 @@ export function createActivityChecks(env: CheckEnv) {
           }
           E.push(...checkAppEngines(a).map(m => `${w}: ${m}`));
           E.push(...checkGame(a).map(m => `${w}: ${m}`));
+          E.push(...checkKits(a).map(m => `${w}: ${m}`));
+          E.push(...checkModels(a).map(m => `${w}: ${m}`));
         } else if (rt === 'sim-spec@1') {
           if (!('spec' in a)) E.push(`${w}: the spec (activities/${aid}/spec.json) is missing`);
           else E.push(...sim.checkSimSpec(a.spec, strings, null, { items: every, parts: partLib }).map(m => `${w}: ${m}`));

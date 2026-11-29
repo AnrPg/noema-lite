@@ -7,7 +7,8 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { checkBalance } from './balance.ts';
 import { checkExercise } from './exercise.ts';
-import { checkGame, engineKinds, engineSpread, engineUses, gameUses } from './activities/registry.ts';
+import { checkGame, checkKits, checkModels, engineKinds, engineSpread, engineUses, gameUses } from './activities/registry.ts';
+import { sha256Hex } from '../../../kernel/bytes.ts';
 import { BLOCKS, checkPack, TYPES } from './pack.ts';
 import { QUALITY } from './rules.ts';
 import { DIFFICULTY_MIX } from '../../../contracts/rules/levels.ts';
@@ -172,6 +173,79 @@ test('pack.engines: a heterogeneous mix of engines in every pack, counted per us
   assert.equal(issues(pack(['f'], { subject: { id: 'x', authoring: { rules: 3, by: 'learner' } } })).W.length, 1);
   // the connector: no builtAt counts as new, whoever made it
   assert.equal(issues(pack([], { builtAt: undefined, subject: { id: 'x', authoring: { rules: 3, by: 'learner' } } }), true).E.length, 1);
+});
+
+test('game kits and approved models of minigames (docs/INTERACTIVE_GAMEKIT.md)', () => {
+  const kitHtml =
+    '<canvas id="w"></canvas><script>const g=NoemaGame.create(document.getElementById("w"));const P=NoemaGame.physics(g);g.on("drag",()=>{});g.start()</script>';
+  const item = (extra: Record<string, unknown> = {}) => ({
+    runtime: 'html-app@1',
+    capabilities: ['result'],
+    strings: { en: { goal: 'Keep the beam level', idea: 'Mass times distance' } },
+    html: kitHtml,
+    kits: ['game', 'physics2d'],
+    game: { goal: 'goal', teaches: 'idea', play: ['place', 'balance'], world: '2d', levels: 3 },
+    ...extra,
+  });
+  // the kit's loop and input count as the game's; the kits the bundle uses are listed
+  assert.deepEqual(checkGame(item()), []);
+  assert.deepEqual(checkKits(item()), []);
+  assert.match(checkKits(item({ kits: ['game'] })).join(' '), /uses the game kit "physics2d": list it in "kits"/);
+  assert.match(checkKits(item({ kits: undefined })).join(' '), /uses the game kit "game"/);
+  assert.match(checkKits(item({ kits: ['game', 'physics2d', 'unity'] })).join(' '), /"unity" is not a game kit/);
+  assert.match(checkKits({ runtime: 'sim-spec@1', kits: ['game'] }).join(' '), /only a mini-app/);
+  // without the kit, its loop is no loop: the bundle must animate and listen itself
+  assert.match(checkGame(item({ kits: [] })).join(' '), /nothing in the world acts on its own/);
+  // a 3d world on the kit three passes without its own getContext('webgl')
+  const three =
+    '<canvas id="w"></canvas><script>const W=NoemaGame.three(document.getElementById("w"));W.game.on("tap",()=>{});W.game.start()</script>';
+  assert.deepEqual(
+    checkGame(
+      item({ html: three, kits: ['game', 'three'], game: { goal: 'goal', teaches: 'idea', play: ['build'], world: '3d', levels: 2 } }),
+    ),
+    [],
+  );
+  // a physics kit is a kind of engine of its own (rule pack.engines)
+  const kinds = engineKinds({
+    activities: { items: [{ id: 'a', ...item() }] },
+    chapters: [{ id: 'ch01', sections: [{ id: 'ch01-s01', blocks: [{ t: 'interactive', activity: 'a' }] }] }],
+  });
+  assert.ok(JSON.stringify(kinds).includes('kit:physics2d'), JSON.stringify(kinds));
+
+  // models: a .glb the learner approved in exactly this version
+  const glb = new Uint8Array([0x67, 0x6c, 0x54, 0x46, 2, 0, 0, 0, 12, 0, 0, 0]),
+    b64 = Buffer.from(glb).toString('base64'),
+    sum = sha256Hex(glb);
+  const model = (m: Record<string, unknown> = {}) => ({
+    glb: b64,
+    sha256: sum,
+    bytes: 12,
+    version: 2,
+    what: 'a pump',
+    approved: { version: 2, sha256: sum, at: '2026-11-29T10:00:00Z', by: 'learner' },
+    ...m,
+  });
+  const html3 = three + '<script>W.model("pump")</script>';
+  assert.deepEqual(checkModels(item({ html: html3, models: { pump: model() } })), []);
+  assert.match(
+    checkModels(item({ html: html3, models: { pump: model({ approved: undefined }) } })).join(' '),
+    /draft the learner has not approved/,
+  );
+  assert.match(
+    checkModels(item({ html: html3, models: { pump: model({ approved: { version: 1, sha256: sum, at: 'x', by: 'learner' } }) } })).join(
+      ' ',
+    ),
+    /version 2 is a draft/,
+  );
+  assert.match(checkModels(item({ html: html3, models: { pump: model({ sha256: 'f'.repeat(64) }) } })).join(' '), /sha256 does not match/);
+  assert.match(
+    checkModels(item({ html: html3, models: { pump: model({ glb: Buffer.from('not a glb!!!').toString('base64'), bytes: 12 }) } })).join(
+      ' ',
+    ),
+    /not a binary glTF/,
+  );
+  assert.match(checkModels(item({ html: html3 })).join(' '), /loads the model "pump": list it in "models"/);
+  assert.match(checkModels({ runtime: 'sim-spec@1', models: { pump: model() } }).join(' '), /only a mini-app/);
 });
 
 test('pack.games: educational minigames, not knob-and-plot explorers', () => {

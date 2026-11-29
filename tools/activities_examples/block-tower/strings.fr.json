@@ -1,0 +1,22 @@
+{
+ "title": "Empile au-delà du bord",
+ "intro": "Des blocs sont empilés sur une table. Fais glisser chaque bloc le long de la table pour le faire dépasser du bord (tourne la vue en faisant glisser l'espace vide), puis lâche : la gravité décide si la pile tient.",
+ "level": "Niveau {n} sur {of}",
+ "goal1": "Avec {n} blocs, fais dépasser celui du haut de {target} longueur de bloc au-delà du bord.",
+ "goal2": "Avec {n} blocs, dépasse le bord de {target} longueur de bloc.",
+ "goal3": "Avec {n} blocs, dépasse le bord de {target} longueur de bloc : le bloc du haut est entièrement dans le vide.",
+ "selected": "Le bloc {n} sur {of} (compté depuis le bas) dépasse le bord de {o} longueur de bloc.",
+ "blockAt": "bloc {n} dépassant de {o}",
+ "worldLabel": "Niveau {level} : une pile de blocs sur une table : {list}.",
+ "overOf": "Bloc {n}, au-delà du bord",
+ "go": "Lâcher",
+ "next": "Niveau suivant",
+ "again": "Réessayer",
+ "exact": "Placer avec des nombres (en longueurs de bloc, négatif = encore au-dessus de la table)",
+ "fell": "La pile est tombée : quelque part, les blocs du dessus dépassaient plus loin que le bloc qui les porte.",
+ "stands": "Elle tient ! Le bloc du haut dépasse le bord de {o} longueur de bloc.",
+ "short": "Elle tient, mais le bloc du haut ne dépasse que de {o} sur {target} longueur de bloc.",
+ "noPhysics": "La physique de ce monde n'a pas pu démarrer ici.",
+ "gameGoal": "Empile les blocs pour que celui du haut dépasse le plus possible du bord de la table, sans que la pile tombe.",
+ "gameIdea": "Une pile tient tant qu'à chaque niveau, le centre de masse de tous les blocs du dessus se trouve au-dessus du bloc qui les porte : chaque bloc plus bas peut dépasser moins (1/2, puis 1/4, 1/6, 1/8 de bloc)."
+}

@@ -1,0 +1,15 @@
+{ "cases": [
+ { "name": "level 1: the same 2 kg block 1 m to the right keeps the beam level", "exercise": "ch01-e960", "task": { "level": 1 },
+   "steps": [{ "waitFor": "body[data-ready]" }, { "set": "#pos", "value": "1" }, { "click": "#go" }, { "waitFor": "body[data-done]" }],
+   "expect": { "passed": true } },
+ { "name": "level 2: a 1 kg block 1 m out is not enough against 2 kg at 1 m", "exercise": "ch01-e961", "task": { "level": 2 },
+   "steps": [{ "waitFor": "body[data-ready]" }, { "set": "#pos", "value": "1" }, { "click": "#go" }, { "waitFor": "body[data-done]" }],
+   "expect": { "passed": false } },
+ { "name": "level 2: the 1 kg block at 2 m balances 2 kg at 1 m", "exercise": "ch01-e961", "task": { "level": 2 },
+   "steps": [{ "waitFor": "body[data-ready]" }, { "set": "#pos", "value": "2" }, { "click": "#go" }, { "waitFor": "body[data-done]" }],
+   "expect": { "passed": true } },
+ { "name": "level 3: 2 kg at 1.5 m balances 3 kg at 0.5 m and 1 kg at 1.5 m", "exercise": "ch01-e962", "task": { "level": 3 },
+   "steps": [{ "waitFor": "body[data-ready]" }, { "set": "#pos", "value": "1.5" }, { "click": "#go" }, { "waitFor": "body[data-done]" }],
+   "expect": { "passed": true } },
+ { "name": "explorer: the level and the block's place are saved", "steps": [{ "waitFor": "body[data-ready]" }, { "set": "#pos", "value": "0.5", "wait": 500 }], "expect": { "state": ["level", "won", "extra"] } }
+] }

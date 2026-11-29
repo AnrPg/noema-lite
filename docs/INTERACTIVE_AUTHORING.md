@@ -61,7 +61,14 @@ The validators check the fields, that `capabilities` has `result`, and that the 
 `<canvas>` or `<svg>`), something in it moves on its own (`requestAnimationFrame`) and it answers the learner directly
 (`pointer…`, `touch…`, `mouse…` or `key…` listeners). A game that lists no engine is warned: let an engine drive the world.
 
-### How to build one (start from `activity_new.py --from newton-cannon`)
+### How to build one (start from `activity_new.py --from newton-cannon`, `--from balance-beam` or `--from block-tower`)
+
+**Use the game kits** (`"kits"`, `docs/INTERACTIVE_GAMEKIT.md`) rather than writing the loop, the input, the physics and the
+3D renderer yourself. `game` (NoemaGame: loop, input, theme colours, levels, score) is always worth it; add `physics2d`
+(planck.js) for things that push, fall, swing and collide in 2D, and `three` + `physics3d` (three.js, Jolt Physics with a
+cannon-es fallback) for a 3D world, with a 2D view where WebGL is missing. A real-looking object (an organ, a machine part) can
+be a Blender model, made and approved with the learner first (`model_new.py` → the learner's yes → `model_approve.py`,
+`docs/INTERACTIVE_GAMEKIT.md` "Models"). Most games need none.
 
 1. **Pick the learnable and the misconception the game breaks** (map/chNN.json): what should the learner *feel* happen?
    ("faster balls land further round — until they never land").

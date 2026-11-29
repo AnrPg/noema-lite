@@ -1,0 +1,22 @@
+{
+ "title": "Stack out over the edge",
+ "intro": "Blocks lie stacked on a table. Drag each block along the table to slide it out past the edge (turn the view by dragging the empty space), then let go: gravity decides whether the stack stands.",
+ "level": "Level {n} of {of}",
+ "goal1": "With {n} blocks, make the top one reach {target} block lengths past the edge.",
+ "goal2": "With {n} blocks, reach {target} block lengths past the edge.",
+ "goal3": "With {n} blocks, reach {target} block lengths past the edge: the top block hangs entirely in the air.",
+ "selected": "Block {n} of {of} (counted from the bottom) sticks out {o} block lengths past the edge.",
+ "blockAt": "block {n} out by {o}",
+ "worldLabel": "Level {level}: a stack of blocks on a table: {list}.",
+ "overOf": "Block {n}, past the edge",
+ "go": "Let go",
+ "next": "Next level",
+ "again": "Try again",
+ "exact": "Place with numbers (block lengths, negative = still over the table)",
+ "fell": "The stack fell: somewhere the blocks above hung out further than the block holding them.",
+ "stands": "It stands! The top block reaches {o} block lengths past the edge.",
+ "short": "It stands, but the top block reaches only {o} of the {target} block lengths.",
+ "noPhysics": "The physics of this world could not start here.",
+ "gameGoal": "Stack the blocks so that the top one hangs as far as possible past the table's edge, without the stack falling.",
+ "gameIdea": "A stack stands while, at every level, the centre of mass of all the blocks above lies over the block beneath them: each block lower down can stick out less (1/2, then 1/4, 1/6, 1/8 of a block)."
+}

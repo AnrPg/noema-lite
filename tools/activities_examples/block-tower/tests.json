@@ -1,0 +1,156 @@
+{
+ "cases": [
+  {
+   "name": "level 1: bottom 0.2 and top 0.65 past the edge stands and reaches 0.5",
+   "exercise": "ch01-e970",
+   "task": {
+    "level": 1
+   },
+   "steps": [
+    {
+     "waitFor": "body[data-ready]"
+    },
+    {
+     "set": "#o0",
+     "value": "0.2"
+    },
+    {
+     "set": "#o1",
+     "value": "0.65"
+    },
+    {
+     "click": "#go"
+    },
+    {
+     "waitFor": "body[data-done]"
+    }
+   ],
+   "expect": {
+    "passed": true
+   }
+  },
+  {
+   "name": "level 1: the top block's middle past the bottom block's end falls",
+   "exercise": "ch01-e970",
+   "task": {
+    "level": 1
+   },
+   "steps": [
+    {
+     "waitFor": "body[data-ready]"
+    },
+    {
+     "set": "#o0",
+     "value": "0"
+    },
+    {
+     "set": "#o1",
+     "value": "0.6"
+    },
+    {
+     "click": "#go"
+    },
+    {
+     "waitFor": "body[data-done]"
+    }
+   ],
+   "expect": {
+    "passed": false
+   }
+  },
+  {
+   "name": "level 3: four blocks 0.10, 0.24, 0.46, 0.92 past the edge stand",
+   "exercise": "ch01-e971",
+   "task": {
+    "level": 3
+   },
+   "steps": [
+    {
+     "waitFor": "body[data-ready]"
+    },
+    {
+     "set": "#o0",
+     "value": "0.1"
+    },
+    {
+     "set": "#o1",
+     "value": "0.24"
+    },
+    {
+     "set": "#o2",
+     "value": "0.46"
+    },
+    {
+     "set": "#o3",
+     "value": "0.92"
+    },
+    {
+     "click": "#go"
+    },
+    {
+     "waitFor": "body[data-done]"
+    }
+   ],
+   "expect": {
+    "passed": true
+   }
+  },
+  {
+   "name": "level 3: the same overhang the other way round (the bottom block out furthest) falls",
+   "exercise": "ch01-e971",
+   "task": {
+    "level": 3
+   },
+   "steps": [
+    {
+     "waitFor": "body[data-ready]"
+    },
+    {
+     "set": "#o0",
+     "value": "0.46"
+    },
+    {
+     "set": "#o1",
+     "value": "0.68"
+    },
+    {
+     "set": "#o2",
+     "value": "0.82"
+    },
+    {
+     "set": "#o3",
+     "value": "0.92"
+    },
+    {
+     "click": "#go"
+    },
+    {
+     "waitFor": "body[data-done]"
+    }
+   ],
+   "expect": {
+    "passed": false
+   }
+  },
+  {
+   "name": "explorer: the level and the blocks' places are saved",
+   "steps": [
+    {
+     "waitFor": "body[data-ready]"
+    },
+    {
+     "set": "#o1",
+     "value": "0.3",
+     "wait": 500
+    }
+   ],
+   "expect": {
+    "state": [
+     "level",
+     "won",
+     "extra"
+    ]
+   }
+  }
+ ]
+}

@@ -204,11 +204,16 @@ export function checkPack(p: unknown, expectId: unknown, opts: PackCheckOptions,
       );
     }
     const loose = objs(obj(p.activities).items)
-      .filter(a => isGame(a) && !(Array.isArray(a.engines) && a.engines.length))
+      .filter(
+        a =>
+          isGame(a) &&
+          !(Array.isArray(a.engines) && a.engines.length) &&
+          !(Array.isArray(a.kits) && (a.kits.includes('physics2d') || a.kits.includes('physics3d'))),
+      )
       .map(a => s(a.id));
     if (loose.length)
       W.push(
-        `[${G.id}] the minigame${loose.length === 1 ? '' : 's'} ${loose.join(', ')} list${loose.length === 1 ? 's' : ''} no engine: let an engine of the library drive the world ("engines", noema.engine) so that what happens in the game is the tested model, not hand-written rules — or ask for one with noema_request_engine`,
+        `[${G.id}] the minigame${loose.length === 1 ? '' : 's'} ${loose.join(', ')} list${loose.length === 1 ? 's' : ''} no engine: let an engine of the library drive the world ("engines", noema.engine) or a physics kit ("kits": physics2d, physics3d) so that what happens in the game is the tested model, not hand-written rules — or ask for one with noema_request_engine`,
       );
   }
   checkI18n(p, chapters, E, W);
