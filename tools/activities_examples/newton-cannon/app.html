@@ -1,0 +1,255 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>newton-cannon</title>
+<style>
+  body { padding: 12px; font-size: 15px; line-height: 1.4; }
+  h1 { font-size: 17px; margin: 0 0 4px; }
+  p { margin: 6px 0; }
+  .read { color: var(--noema-ink2, #555); }
+  .bar { display: flex; flex-wrap: wrap; gap: 4px 14px; align-items: center; font-size: 14px; }
+  .lvl { font-weight: 600; }
+  .stars { letter-spacing: 2px; color: var(--noema-warn, #c90); }
+  canvas { display: block; width: 100%; touch-action: none; border-radius: 10px; border: 1px solid var(--noema-line, #ddd); cursor: crosshair; }
+  canvas:focus-visible { outline: 2px solid var(--noema-c, #4a6fa5); outline-offset: 2px; }
+  .row { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0; align-items: center; }
+  label { display: inline-flex; gap: 4px; align-items: center; }
+  input { font: inherit; width: 5.5em; min-height: 36px; padding: 2px 6px; border-radius: 8px; border: 1px solid var(--noema-line, #ccc); background: var(--noema-card, #fff); color: var(--noema-ink, #222); }
+  button { font: inherit; padding: 6px 12px; min-height: 36px; border-radius: 8px; border: 1px solid var(--noema-line, #ccc); background: var(--noema-card, #fff); color: var(--noema-ink, #222); cursor: pointer; }
+  button:focus-visible, input:focus-visible { outline: 2px solid var(--noema-c, #4a6fa5); outline-offset: 2px; }
+  button.primary { background: var(--noema-c, #4a6fa5); color: var(--noema-card, #fff); border-color: var(--noema-c, #4a6fa5); }
+  button:disabled { opacity: 0.5; cursor: default; }
+  details { margin-top: 4px; }
+  summary { cursor: pointer; color: var(--noema-ink2, #555); min-height: 36px; display: flex; align-items: center; }
+  .ok { color: var(--noema-ok, #2a7); font-weight: 600; }
+  .bad { color: var(--noema-bad, #c44); font-weight: 600; }
+</style>
+</head>
+<body>
+<h1 id="title"></h1>
+<p id="intro" class="read"></p>
+<div class="bar"><span id="lvl" class="lvl"></span><span id="goal"></span><span id="stars" class="stars" aria-hidden="true"></span></div>
+<canvas id="world" tabindex="0" role="img"></canvas>
+<p id="aim" class="read" aria-live="polite"></p>
+<p id="out" aria-live="polite"></p>
+<div class="row">
+  <button type="button" id="fire" class="primary"></button>
+  <button type="button" id="next" hidden></button>
+  <button type="button" id="again" hidden></button>
+</div>
+<details id="exact">
+  <summary id="exactLabel"></summary>
+  <div class="row">
+    <label><span id="angLabel"></span> <input id="ang" type="number" min="-60" max="80" step="1"></label>
+    <label><span id="spdLabel"></span> <input id="spd" type="number" min="0.1" max="1.6" step="0.01"></label>
+  </div>
+</details>
+<script>
+(function () {
+  'use strict';
+  // Newton's cannonball: a cannon on a mountain fires sideways; gravity pulls the ball towards the centre of the planet the whole time.
+  // ode@1 (the template kepler: GM = 1, the planet's radius = 1) computes each flight; the frame only draws and animates it.
+  var $ = function (id) { return document.getElementById(id); };
+  var t = function (k, v) { return noema.t(k, v); };
+  var num = function (n, d) { return noema.fmt.number(n, { maximumFractionDigits: d == null ? 2 : d }); };
+  var DEG = Math.PI / 180, H = 1.08, VMAX = 1.6, LOST = 2.6, VIEW = 1.9, TEND = 16;
+  var ode = noema.engine('ode@1');
+  var cv = $('world'), cx = cv.getContext('2d');
+  var reduce = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  // the levels: hit a beacon not far away, reach the far side of the planet, go all the way round without landing
+  var LEVELS = [{ key: 'goal1', kind: 'hit', at: 40 }, { key: 'goal2', kind: 'hit', at: 90 }, { key: 'goal3', kind: 'orbit' }];
+  var TOL = 8;   // degrees around a beacon that count as a hit
+  var g = { level: 0, won: [false, false, false], ang: 10, spd: 0.5, shots: 0, jitter: 0 };
+  var flight = null, anim = 0, drag = null, colors = {}, size = { w: 300, h: 300, k: 1 };
+  var exercise = false, taskLevel = 0;
+
+  function readColors() {
+    var st = getComputedStyle(document.body);
+    var v = function (n, d) { var x = st.getPropertyValue(n).trim(); return x || d; };
+    colors = { sky: v('--noema-bg2', '#f4f4f0'), planet: v('--noema-c', '#4a6fa5'), ink: v('--noema-ink', '#222'), muted: v('--noema-ink3', '#999'),
+      ball: v('--noema-bad', '#c44'), trail: v('--noema-warn', '#c90'), ok: v('--noema-ok', '#2a7'), card: v('--noema-card', '#fff') };
+  }
+  function fit() {
+    var w = Math.max(240, cv.parentNode.clientWidth - 2), h = Math.min(w, 420), r = window.devicePixelRatio || 1;
+    cv.width = Math.round(w * r); cv.height = Math.round(h * r); cv.style.height = h + 'px';
+    size = { w: w, h: h, k: Math.min(w, h) / (2 * VIEW), r: r };
+    cx.setTransform(r, 0, 0, r, 0, 0); draw();
+  }
+  // world (x right, y up, the planet's centre at 0) → screen
+  function sx(x) { return size.w / 2 + x * size.k; }
+  function sy(y) { return size.h / 2 - y * size.k; }
+  function polar(x, y) { var a = Math.atan2(x, y) / DEG; return a < 0 ? a + 360 : a; }   // 0 at the cannon, clockwise
+  function target() { var L = LEVELS[g.level]; return L.kind === 'hit' ? L.at + g.jitter : null; }
+  function launch() { return { vx: g.spd * Math.cos(g.ang * DEG), vy: g.spd * Math.sin(g.ang * DEG) }; }
+
+  function draw(upto) {
+    var c = colors, k = size.k;
+    cx.fillStyle = c.sky; cx.fillRect(0, 0, size.w, size.h);
+    // the planet, its mountain and the cannon
+    cx.fillStyle = c.planet; cx.globalAlpha = 0.85; cx.beginPath(); cx.arc(sx(0), sy(0), k, 0, 2 * Math.PI); cx.fill(); cx.globalAlpha = 1;
+    cx.fillStyle = c.muted; cx.beginPath(); cx.moveTo(sx(-0.12), sy(0.993)); cx.lineTo(sx(0), sy(H)); cx.lineTo(sx(0.12), sy(0.993)); cx.closePath(); cx.fill();
+    var tg = target();
+    if (tg != null) {   // the beacon on the ground
+      var bx = Math.sin(tg * DEG), by = Math.cos(tg * DEG);
+      cx.strokeStyle = c.ok; cx.lineWidth = 3; cx.beginPath(); cx.arc(sx(0), sy(0), k + 2, (tg - 90 - TOL) * DEG, (tg - 90 + TOL) * DEG); cx.stroke();
+      cx.fillStyle = c.ok; cx.beginPath(); cx.arc(sx(bx * 1.02), sy(by * 1.02), 5, 0, 2 * Math.PI); cx.fill();
+    } else {   // the orbit level: a dashed ring the ball must follow all the way round
+      cx.strokeStyle = c.ok; cx.setLineDash([4, 6]); cx.lineWidth = 1.5; cx.beginPath(); cx.arc(sx(0), sy(0), H * k, 0, 2 * Math.PI); cx.stroke(); cx.setLineDash([]);
+    }
+    // the flight so far: its trail and the ball
+    if (flight && flight.x.length) {
+      var n = upto == null ? flight.x.length : Math.max(1, Math.min(flight.x.length, upto));
+      cx.strokeStyle = c.trail; cx.lineWidth = 2; cx.beginPath(); cx.moveTo(sx(flight.x[0]), sy(flight.y[0]));
+      for (var i = 1; i < n; i++) cx.lineTo(sx(flight.x[i]), sy(flight.y[i]));
+      cx.stroke();
+      cx.fillStyle = c.ball; cx.beginPath(); cx.arc(sx(flight.x[n - 1]), sy(flight.y[n - 1]), 4.5, 0, 2 * Math.PI); cx.fill();
+    }
+    // the aim: an arrow from the cannon, as long as the speed
+    if (!anim) {
+      var v = launch(), L = 0.45 * g.spd / VMAX * VIEW;
+      var ax = sx(0) + v.vx / g.spd * L * k, ay = sy(H) - v.vy / g.spd * L * k;
+      cx.strokeStyle = c.ink; cx.lineWidth = 2; cx.beginPath(); cx.moveTo(sx(0), sy(H)); cx.lineTo(ax, ay); cx.stroke();
+      cx.fillStyle = c.ink; cx.beginPath(); cx.arc(ax, ay, 4, 0, 2 * Math.PI); cx.fill();
+    }
+    cx.fillStyle = c.ink; cx.beginPath(); cx.arc(sx(0), sy(H), 4, 0, 2 * Math.PI); cx.fill();
+  }
+
+  function showAim() {
+    $('aim').textContent = t('aimNow', { angle: num(g.ang, 0), speed: num(g.spd) });
+    if (document.activeElement !== $('ang')) $('ang').value = String(Math.round(g.ang));   // never rewrite a box while it is typed in
+    if (document.activeElement !== $('spd')) $('spd').value = String(Math.round(g.spd * 100) / 100);
+    cv.setAttribute('aria-label', t('worldLabel', { level: g.level + 1, angle: num(g.ang, 0), speed: num(g.spd) }));
+  }
+  function header() {
+    $('lvl').textContent = t('level', { n: g.level + 1, of: LEVELS.length });
+    $('goal').textContent = t(LEVELS[g.level].key, { tol: TOL });
+    $('stars').textContent = g.won.map(function (w) { return w ? '★' : '☆'; }).join('');
+  }
+  function setAim(ang, spd) {
+    g.ang = Math.max(-60, Math.min(80, ang)); g.spd = Math.max(0.1, Math.min(VMAX, spd));
+    showAim(); draw();
+  }
+  function save() { noema.saveState({ level: g.level, won: g.won, ang: g.ang, spd: g.spd, shots: g.shots }); }
+
+  // the model for ode@1 (docs/library/ode.md): the two-body template, a stop when the ball reaches the ground
+  function spec() {
+    return { model: { template: 'kepler', set: { GM: 1, x0: 0, y0: H, vx0: 'launchX', vy0: 'launchY' },
+      events: [{ id: 'ground', when: 'x*x + y*y - 1', dir: -1, stop: true }],
+      solve: { tEnd: TEND, points: 2000, rtol: 1e-8, atol: 1e-10 } },
+      outputs: [{ id: 'x', kind: 'series', of: 'state', var: 'x' }, { id: 'y', kind: 'series', of: 'state', var: 'y' },
+        { id: 'hit', kind: 'series', of: 'eventTime', event: 'ground' }] };
+  }
+  function fire() {
+    if (anim) return;
+    var v = launch();
+    $('fire').disabled = true; $('out').textContent = t('flying'); $('out').className = '';
+    document.body.removeAttribute('data-shot');
+    ode.run(spec(), { launchX: v.vx, launchY: v.vy }).then(function (r) {
+      var x = r.outputs.x || [], y = r.outputs.y || [], cut = x.length;
+      for (var i = 0; i < x.length; i++) if (Math.hypot(x[i], y[i]) > LOST) { cut = i + 1; break; }   // gone into space
+      flight = { x: x.slice(0, cut), y: y.slice(0, cut), landed: (r.outputs.hit || []).length > 0 && cut === x.length, lost: cut < x.length };
+      g.shots++; noema.event('shot', { level: g.level + 1, angle: g.ang, speed: g.spd });
+      play();
+    }, function (e) {
+      $('fire').disabled = false;
+      $('out').textContent = t('engineError', { code: e.code || 'failed' });
+      noema.error('engine-' + String(e.code || 'failed').slice(0, 30), e.message);
+    });
+  }
+  function play() {
+    // the samples are evenly spaced in time (TEND / 1999 apart): show 2.5 units of the model's time a second
+    var n = flight.x.length, t0 = null, per = 2.5 * 1999 / TEND / 1000;
+    if (reduce) { draw(n); land(); return; }
+    var tick = function (now) {
+      if (t0 == null) t0 = now;
+      var i = 1 + Math.floor((now - t0) * per); draw(i);
+      if (i < n) anim = requestAnimationFrame(tick); else { anim = 0; land(); }
+    };
+    anim = requestAnimationFrame(tick);
+  }
+  // how the flight went: where it landed against the beacon, or how far round the planet it went
+  function judge() {
+    var f = flight, L = LEVELS[g.level], swept = 0, prev = polar(f.x[0], f.y[0]);
+    for (var i = 1; i < f.x.length; i++) { var a = polar(f.x[i], f.y[i]), d = a - prev; if (d > 180) d -= 360; if (d < -180) d += 360; swept += d; prev = a; }
+    if (L.kind === 'hit') {
+      if (!f.landed) return { ok: false, msg: f.lost ? t('lost') : t('orbitInstead'), score: 0 };
+      var at = polar(f.x[f.x.length - 1], f.y[f.y.length - 1]), miss = Math.abs(((at - target() + 540) % 360) - 180);
+      return miss <= TOL ? { ok: true, msg: t('hit', { deg: num(at, 0) }), score: 1 } :
+        { ok: false, msg: t(at > target() ? 'long' : 'short', { deg: num(miss, 0) }), score: Math.max(0, 1 - miss / 90) * 0.5 };
+    }
+    if (f.landed) return { ok: false, msg: t('fell', { deg: num(Math.max(0, swept), 0) }), score: Math.max(0, Math.min(1, swept / 360)) * 0.5 };
+    if (f.lost) return { ok: false, msg: t('lost'), score: 0.25 };
+    return swept >= 360 ? { ok: true, msg: t('orbit', { turns: num(swept / 360, 1) }), score: 1 } : { ok: false, msg: t('notRound'), score: 0.4 };
+  }
+  function land() {
+    var j = judge(), o = $('out');
+    o.className = j.ok ? 'ok' : 'bad'; o.textContent = j.msg;
+    if (j.ok) g.won[g.level] = true;
+    var lv = exercise ? taskLevel : g.level;
+    if (!exercise || g.level === lv)
+      noema.result({ score: j.ok ? 1 : j.score, passed: j.ok && g.level === lv, detail: 'level ' + (g.level + 1) + ' angle ' + g.ang + ' speed ' + g.spd + (j.ok ? ' won' : '') });
+    noema.announce(o.textContent);
+    $('fire').disabled = false; $('next').hidden = !(j.ok && !exercise && g.level < LEVELS.length - 1); $('again').hidden = false;
+    document.body.setAttribute('data-shot', j.ok ? 'won' : 'missed');
+    header(); save();
+  }
+  function toLevel(n) {
+    if (anim) { cancelAnimationFrame(anim); anim = 0; }
+    g.level = n; flight = null; g.jitter = Math.round((noema.random() - 0.5) * 12);
+    $('out').textContent = ''; $('next').hidden = true; $('again').hidden = true;
+    header(); showAim(); draw(); save();
+  }
+
+  // the learner aims by dragging from the cannon (a slingshot pull: pull back, the ball goes the other way) — or with the keys
+  function world(ev) { var b = cv.getBoundingClientRect(); return { x: (ev.clientX - b.left - size.w / 2) / size.k, y: (size.h / 2 - (ev.clientY - b.top)) / size.k }; }
+  function aimAt(p) {
+    var dx = drag.x - p.x, dy = drag.y - p.y, len = Math.hypot(dx, dy);
+    if (len < 0.02) return;
+    setAim(Math.atan2(dy, dx) / DEG, len / (0.45 * VIEW) * VMAX);
+  }
+  cv.addEventListener('pointerdown', function (ev) { if (anim) return; drag = world(ev); cv.setPointerCapture(ev.pointerId); flight = null; draw(); });
+  cv.addEventListener('pointermove', function (ev) { if (drag) aimAt(world(ev)); });
+  cv.addEventListener('pointerup', function (ev) { if (!drag) return; aimAt(world(ev)); drag = null; fire(); });
+  cv.addEventListener('pointercancel', function () { drag = null; });
+  cv.addEventListener('keydown', function (ev) {
+    var k = ev.key, fine = ev.shiftKey ? 0.2 : 1;
+    if (k === 'ArrowUp') setAim(g.ang + 2 * fine, g.spd); else if (k === 'ArrowDown') setAim(g.ang - 2 * fine, g.spd);
+    else if (k === 'ArrowRight') setAim(g.ang, g.spd + 0.02 * fine); else if (k === 'ArrowLeft') setAim(g.ang, g.spd - 0.02 * fine);
+    else if (k === 'Enter' || k === ' ') fire(); else return;
+    ev.preventDefault();
+  });
+  $('ang').addEventListener('input', function () { var v = Number($('ang').value); if (isFinite(v)) setAim(v, g.spd); });
+  $('spd').addEventListener('input', function () { var v = Number($('spd').value); if (isFinite(v)) setAim(g.ang, v); });
+  $('fire').addEventListener('click', fire);
+  $('next').addEventListener('click', function () { toLevel(g.level + 1); cv.focus(); });
+  $('again').addEventListener('click', function () { toLevel(g.level); cv.focus(); });
+
+  function words() {
+    $('title').textContent = t('title'); $('intro').textContent = t('intro');
+    $('fire').textContent = t('fire'); $('next').textContent = t('next'); $('again').textContent = t('again');
+    $('exactLabel').textContent = t('exact'); $('angLabel').textContent = t('angle'); $('spdLabel').textContent = t('speed');
+    header(); showAim();
+  }
+  noema.ready.then(function () {
+    readColors(); words();
+    noema.on('theme', function () { readColors(); draw(); });
+    noema.on('locale', words);
+    window.addEventListener('resize', fit);
+    var task = noema.task || {};   // the exercise's task.params
+    exercise = !!noema.exercise;
+    taskLevel = Math.max(1, Math.min(LEVELS.length, Math.round(Number(task.level) || 1))) - 1;
+    var st = noema.state;
+    if (!exercise && st && Array.isArray(st.won) && st.won.length === LEVELS.length) {
+      g.won = st.won.map(Boolean); g.ang = Number(st.ang) || g.ang; g.spd = Number(st.spd) || g.spd; g.shots = Number(st.shots) || 0;
+      toLevel(Math.max(0, Math.min(LEVELS.length - 1, Number(st.level) || 0)));
+    } else toLevel(exercise ? taskLevel : 0);
+    if (exercise) { g.jitter = Math.round(Number(task.jitter) || 0); draw(); }   // a graded task puts the beacon where its params say
+    fit();
+    if (noema.engines().indexOf('ode@1') < 0) { $('fire').disabled = true; $('out').textContent = t('engineError', { code: 'unavailable' }); }
+    document.body.setAttribute('data-ready', '1');
+  });
+})();
+</script>
+</body>
+</html>

@@ -167,11 +167,11 @@ export function auditChapter(
     ...(inter < Math.max(1, Math.ceil(secs.length / 3))
       ? [
           hints.length
-            ? `an activity or simulation where trying teaches (one per ~3 sections), from the engine library: ${hints
+            ? `an educational minigame where playing teaches (one per ~3 sections: a world that acts and answers the learner, with a goal, rule pack.games), driven by an engine of the library: ${hints
                 .slice(0, 3)
                 .map(h => `${h.id}${ENGINE_PURPOSE[h.id] ? ` — ${ENGINE_PURPOSE[h.id]}` : ''} (fits: ${h.hits.slice(0, 3).join(', ')})`)
                 .join('; ')} — or noema_request_engine when none fits`
-            : 'an activity or simulation where trying teaches (one per ~3 sections): the engine library (docs/INTERACTIVE_LIBRARY.md), H5P, a mini-app — or noema_request_engine when none fits',
+            : 'an educational minigame where playing teaches (one per ~3 sections: a world that acts and answers the learner, with a goal, rule pack.games), driven by an engine of the library (docs/INTERACTIVE_LIBRARY.md) — or noema_request_engine when none fits',
         ]
       : []),
     ...(pics < B.picturesPerChapter

@@ -7,7 +7,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { checkBalance } from './balance.ts';
 import { checkExercise } from './exercise.ts';
-import { engineKinds, engineSpread, engineUses } from './activities/registry.ts';
+import { checkGame, engineKinds, engineSpread, engineUses, gameUses } from './activities/registry.ts';
 import { BLOCKS, checkPack, TYPES } from './pack.ts';
 import { QUALITY } from './rules.ts';
 import { DIFFICULTY_MIX } from '../../../contracts/rules/levels.ts';
@@ -172,4 +172,80 @@ test('pack.engines: a heterogeneous mix of engines in every pack, counted per us
   assert.equal(issues(pack(['f'], { subject: { id: 'x', authoring: { rules: 3, by: 'learner' } } })).W.length, 1);
   // the connector: no builtAt counts as new, whoever made it
   assert.equal(issues(pack([], { builtAt: undefined, subject: { id: 'x', authoring: { rules: 3, by: 'learner' } } }), true).E.length, 1);
+});
+
+test('pack.games: educational minigames, not knob-and-plot explorers', () => {
+  const html =
+    '<canvas id="w"></canvas><script>const c=document.getElementById("w");c.addEventListener("pointerdown",()=>{});function f(){requestAnimationFrame(f)}f()</script>';
+  const game = (extra: Record<string, unknown> = {}) => ({
+    runtime: 'html-app@1',
+    engines: ['ode@1'],
+    capabilities: ['result'],
+    strings: { en: { goal: 'Land the probe in orbit', idea: 'Orbits are falling sideways' } },
+    html,
+    game: { goal: 'goal', teaches: 'idea', play: ['aim', 'launch'], world: '2d', levels: 3 },
+    ...extra,
+  });
+  assert.deepEqual(checkGame(game()), []);
+  // what the learner does is play in the world, never a slider
+  assert.match(
+    checkGame(game({ game: { goal: 'goal', teaches: 'idea', play: ['slide'], world: '2d', levels: 3 } })).join(' '),
+    /moving a slider is not play/,
+  );
+  // a goal that is not in the string tables, a world that is neither 2d nor 3d, no levels
+  const bad = checkGame(game({ game: { goal: 'nope', teaches: 'idea', play: ['aim'], world: 'flat' } })).join(' | ');
+  assert.match(bad, /game\.goal: the string nope is not in the string tables/);
+  assert.match(bad, /game\.world must be 2d or 3d/);
+  assert.match(bad, /game\.levels is a whole number 1–30/);
+  // a bundle with no world, nothing that acts and no input is not a game; a 3d world needs WebGL; the score is reported
+  const still = checkGame(game({ html: '<div></div>', capabilities: [] })).join(' | ');
+  assert.match(still, /draws no world/);
+  assert.match(still, /nothing in the world acts on its own/);
+  assert.match(still, /does not answer the learner directly/);
+  assert.match(still, /capabilities must include "result"/);
+  assert.match(checkGame(game({ game: { goal: 'goal', teaches: 'idea', play: ['steer'], world: '3d', levels: 2 } })).join(' '), /WebGL/);
+  // only a mini-app is a minigame
+  assert.match(checkGame({ runtime: 'sim-spec@1', game: {} }).join(' '), /only a mini-app/);
+
+  const items: Record<string, unknown> = {
+    g: game(),
+    h: game({ engines: undefined }),
+    plot: { runtime: 'sim-spec@1', spec: {} },
+  };
+  const pack = (ch1: string[], ch2: string[] = [], o: Record<string, unknown> = {}) => ({
+    builtAt: '2026-11-30T00:00:00Z',
+    subject: { id: 'x', authoring: { rules: 3, by: 'claude' } },
+    activities: { items: Object.entries(items).map(([id, a]) => ({ id, ...(a as object) })) },
+    chapters: [ch1, ch2].map((u, i) => ({
+      id: `ch0${String(i + 1)}`,
+      sections: [{ id: `ch0${String(i + 1)}-s01`, blocks: u.map(a => ({ t: 'interactive', activity: a })) }],
+      exercises: [],
+    })),
+    ...o,
+  });
+  const issues = (p: unknown) => {
+    const r = checkPack(p, null, {}, noActivities);
+    return { E: r.errors.filter(m => m.includes('[pack.games]')), W: r.warnings.filter(m => m.includes('[pack.games]')) };
+  };
+  assert.deepEqual(gameUses(pack(['g', 'plot'], ['g'])), {
+    total: 3,
+    games: 2,
+    chapters: [
+      { id: 'ch01', total: 2, games: 1 },
+      { id: 'ch02', total: 1, games: 1 },
+    ],
+  });
+  // four games and one explorer: 80 %, every chapter has a game — passes
+  assert.deepEqual(issues(pack(['g', 'g', 'plot'], ['g', 'g'])).E, []);
+  // mostly plots, and a chapter with plots only: refused for a pack Claude built since the rule
+  const plots = issues(pack(['g', 'plot'], ['plot']));
+  assert.equal(plots.E.length, 1);
+  assert.match(plots.E[0] ?? '', /1 of the 3 uses are minigames \(33 %\), at least 80 %; no minigame in ch02/);
+  // older packs: a warning only (activities made before the rule keep working)
+  assert.equal(
+    issues(pack(['plot'], [], { builtAt: '2026-11-20T00:00:00Z' })).W.filter(m => m.includes('explorers more than games')).length,
+    1,
+  );
+  // a game that lists no engine is warned: an engine should drive the world
+  assert.match(issues(pack(['h'])).W.join(' '), /the minigame h lists no engine/);
 });

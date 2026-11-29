@@ -14,6 +14,11 @@ import {
   ENGINES,
   FALLBACK_MIN,
   FORMAT,
+  GAME_KEYS,
+  GAME_LEVELS,
+  GAME_PLAY,
+  GAME_PLAY_MAX,
+  GAME_WORLDS,
   GRADE_MODES,
   H5P,
   H5P_MAX,
@@ -61,6 +66,62 @@ export function checkAppEngines(a: Obj): string[] {
       ? [...new Set([...a.html.matchAll(/\bnoema\.engine\(\s*(['"])([^'"\n]{1,40})\1/g)].map(m => m[2] ?? ''))]
       : [];
   for (const x of used) if (!hv.includes(x)) E.push(`the bundle uses the engine ${qv(x)}: list it in "engines"`);
+  return E;
+}
+/** isGame(item) → an html-app@1 item that declares "game" (rule pack.games): a minigame, not a knob-and-plot explorer */
+export const isGame = (a: unknown): boolean => isObj(a) && a.runtime === 'html-app@1' && isObj(a.game);
+/** checkGame(item) → the problems of a minigame's "game" (docs/INTERACTIVE_AUTHORING.md "Minigames"): its goal and the idea it
+    teaches as keys of the string tables, what the learner does in the world, 2d or 3d, the levels; and the bundle that shows it —
+    a world drawn on a canvas or in SVG, animated with requestAnimationFrame, answering the learner's pointer, touch or keys */
+export function checkGame(a: Obj): string[] {
+  const E: string[] = [],
+    g = a.game;
+  if (g == null) return E;
+  if (a.runtime !== 'html-app@1')
+    return [
+      'game: only a mini-app (html-app@1) is a minigame — its world is drawn and played in the bundle, its numbers from the engines it lists',
+    ];
+  if (!isObj(g)) return [`game must be {${GAME_KEYS.join(', ')}}`];
+  for (const k of Object.keys(g))
+    if (!(GAME_KEYS as readonly string[]).includes(k)) E.push(`game.${k}: unknown field (${GAME_KEYS.join(', ')})`);
+  const tabs = isObj(a.strings) ? Object.values(a.strings).filter(isObj) : [];
+  for (const k of ['goal', 'teaches'] as const) {
+    const v = g[k];
+    if (!(typeof v === 'string' && KEY_RE.test(v)))
+      E.push(
+        k === 'goal'
+          ? 'game.goal must be a key of the string tables: the goal the learner reaches in the world (land the probe in orbit, keep the patient stable, get every parcel delivered)'
+          : 'game.teaches must be a key of the string tables: the idea that playing makes the learner discover',
+      );
+    else if (tabs.length && !tabs.some(t => isStr(t[v]))) E.push(`game.${k}: the string ${v} is not in the string tables`);
+  }
+  const play = g.play;
+  if (!(Array.isArray(play) && play.length >= 1 && play.length <= GAME_PLAY_MAX && play.every(x => typeof x === 'string')))
+    E.push(`game.play must list 1–${GAME_PLAY_MAX} things the learner does in the world (${GAME_PLAY.join(', ')})`);
+  else {
+    for (const x of play)
+      if (!(GAME_PLAY as readonly string[]).includes(x))
+        E.push(`game.play: ${qv(x)} is not something the learner does in a world (${GAME_PLAY.join(', ')}); moving a slider is not play`);
+    if (new Set(play).size !== play.length) E.push('game.play lists a verb twice');
+  }
+  if (!(GAME_WORLDS as readonly unknown[]).includes(g.world)) E.push(`game.world must be ${GAME_WORLDS.join(' or ')}`);
+  const lv = g.levels;
+  if (!(Number.isInteger(lv) && (lv as number) >= GAME_LEVELS[0] && (lv as number) <= GAME_LEVELS[1]))
+    E.push(
+      `game.levels is a whole number ${String(GAME_LEVELS[0])}–${String(GAME_LEVELS[1])} (from the section's idea alone up to the hardest case)`,
+    );
+  const caps = Array.isArray(a.capabilities) ? a.capabilities : [];
+  if (!caps.includes('result')) E.push('game: a minigame reports how the learner did (capabilities must include "result"; noema.result)');
+  if (typeof a.html === 'string') {
+    const h = a.html;
+    if (!/<canvas\b|<svg\b/i.test(h)) E.push('game: the bundle draws no world (a <canvas> or an <svg>)');
+    if (!/\brequestAnimationFrame\s*\(/.test(h))
+      E.push('game: nothing in the world acts on its own (animate it with requestAnimationFrame)');
+    if (!/addEventListener\(\s*(['"])(pointer|mouse|touch|key|wheel)[a-z]*\1/.test(h))
+      E.push('game: the world does not answer the learner directly (pointer, touch or key events on the world)');
+    if (g.world === '3d' && !/getContext\(\s*(['"])(webgl2?|experimental-webgl)\1/.test(h))
+      E.push('game: a 3d world draws with WebGL (getContext("webgl2") or "webgl"), with a 2d picture where WebGL is missing');
+  }
   return E;
 }
 /** the engines of the parts of a sim-spec@1 item (a part from activities/_parts: its engine there) */
@@ -156,6 +217,29 @@ export function engineSpread(uses: Readonly<Record<string, number>>): {
   const effective = total ? total ** 2 / es.reduce((t, [, n]) => t + n * n, 0) : 0; // 1 / Σ share², in whole numbers
   const first = es[0];
   return { kinds: es.length, total, top: first ? [first[0], total ? first[1] / total : 0] : null, effective };
+}
+/** gameUses(pack) → how many uses (each interactive block and sim exercise) are minigames, in the pack and per chapter
+    (rule pack.games); activities nothing uses do not count */
+export function gameUses(p: unknown): { total: number; games: number; chapters: { id: string; total: number; games: number }[] } {
+  const reg = isObj(p) ? p.activities : null,
+    items = itemsById(isObj(reg) ? reg.items : null);
+  let total = 0,
+    games = 0;
+  const chapters: { id: string; total: number; games: number }[] = [];
+  for (const c of objs(isObj(p) ? p.chapters : null)) {
+    const ch = { id: s(c.id), total: 0, games: 0 };
+    const use = (id: unknown): void => {
+      if (typeof id !== 'string' || !has(items, id)) return;
+      ch.total++;
+      if (isGame(items[id])) ch.games++;
+    };
+    for (const sec of objs(c.sections)) for (const b of objs(sec.blocks)) if (b.t === 'interactive') use(b.activity);
+    for (const e of objs(c.exercises)) if (e.type === 'sim') use(e.activity);
+    total += ch.total;
+    games += ch.games;
+    chapters.push(ch);
+  }
+  return { total, games, chapters };
 }
 /** enginesNamed(pack) → the ids of the engines of the library a pack names (its activities and their parts, pack.requires): what a
     caller loads (NoemaCore.engines.load) before it checks the pack, so that each engine's own checks run */
@@ -365,6 +449,7 @@ export function createActivityChecks(env: CheckEnv) {
           E.push(`${w}: unknown runtime ${qv(rt)} (one of ${[...RUNTIMES].sort().join(', ')})`);
         if (!(Number.isInteger(a.stateVersion) && (a.stateVersion as number) >= 1))
           E.push(`${w}: stateVersion must be a whole number >= 1`);
+        if (rt !== 'html-app@1' && a.game != null) E.push(...checkGame(a).map(m => `${w}: ${m}`));
         if (rt !== 'html-app@1' && a.engines != null)
           E.push(`${w}: engines: only an html-app@1 item lists engines (a sim-spec@1 spec names its engine in spec.engine)`);
         const caps = a.capabilities ?? [];
@@ -387,6 +472,7 @@ export function createActivityChecks(env: CheckEnv) {
             if (a.bytes != null && a.bytes !== utf8Length(a.html)) E.push(`${w}: bytes does not match the bundle`);
           }
           E.push(...checkAppEngines(a).map(m => `${w}: ${m}`));
+          E.push(...checkGame(a).map(m => `${w}: ${m}`));
         } else if (rt === 'sim-spec@1') {
           if (!('spec' in a)) E.push(`${w}: the spec (activities/${aid}/spec.json) is missing`);
           else E.push(...sim.checkSimSpec(a.spec, strings, null, { items: every, parts: partLib }).map(m => `${w}: ${m}`));

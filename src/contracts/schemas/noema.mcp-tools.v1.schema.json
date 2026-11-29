@@ -10,13 +10,13 @@
       "properties": {}
     },
     "noema_authoring_guide": {
-      "description": "The noema-lite content contract. READ IT before creating or changing a subject pack: workflow, chapter/section/exercise schema, visual exercises & pictures (sources, web, function graphs), interactive activities (mini-apps in the theory and graded sim exercises), quantities, pack format.",
+      "description": "The noema-lite content contract. READ IT before creating or changing a subject pack: workflow, chapter/section/exercise schema, visual exercises & pictures (sources, web, function graphs), interactive activities (every new one an educational minigame driven by the engine library: in the theory and as graded sim exercises), quantities, pack format.",
       "type": "object",
       "properties": {
         "part": {
           "type": "string",
           "enum": ["workflow", "content", "visual", "interactive", "languages", "all"],
-          "description": "Default: all (subject packs). \"interactive\": interactive activities — the contract (docs/INTERACTIVE.md: tiers, the interactive block, the sim exercise, the window.noema API, sim-spec@1 specs and the checks grader, h5p@1 items (.h5p files beside the pack, h5pByLocale), limits, fallbacks), the authoring playbook, the expression language of sim-spec@1 and the H5P runtime. \"languages\": the binding rules for language courses (docs/LANGUAGE_RULES.md — D19 first: taught through the learner's native language, docs/language-packs.md — and how to answer a task)"
+          "description": "Default: all (subject packs). \"interactive\": interactive activities — every new one an educational minigame (rule pack.games), the contract (docs/INTERACTIVE.md: tiers, the interactive block, the sim exercise, the window.noema API, sim-spec@1 specs and the checks grader, h5p@1 items (.h5p files beside the pack, h5pByLocale), limits, fallbacks), the authoring playbook, the expression language of sim-spec@1 and the H5P runtime. \"languages\": the binding rules for language courses (docs/LANGUAGE_RULES.md — D19 first: taught through the learner's native language, docs/language-packs.md — and how to answer a task)"
         }
       }
     },
@@ -295,7 +295,7 @@
       "required": ["curriculum_id", "locale", "translation_json"]
     },
     "noema_lesson_update_task": {
-      "description": "A chat with the tutor that the learner sent to improve a lesson (\"Use this chat in a lesson\" in the app): without request_id, the requests that wait (newest first); with it, the brief — the chat (the version the learner kept) as the SOURCE, links to its attachments, the chapter it is about and the other chapters of the subject as they are, the rules (Q0 and Q1–Q9 for each chapter with its addition, every text in each language of the pack) and the format of the answer. Write an ADDITIVE update — one part per chapter that gets something: each piece in the lesson whose topic it is — and send it with noema_lesson_update_submit; the learner reviews and approves it in the app.",
+      "description": "A chat with the tutor that the learner sent to improve a lesson (\"Use this chat in a lesson\" in the app): without request_id, the requests that wait (newest first); with it, the brief — the chat (the version the learner kept) as the SOURCE, links to its attachments, the chapter it is about and the other chapters of the subject as they are, the rules (Q0 and Q1–Q10 for each chapter with its addition, every text in each language of the pack) and the format of the answer. Write an ADDITIVE update — one part per chapter that gets something: each piece in the lesson whose topic it is — and send it with noema_lesson_update_submit; the learner reviews and approves it in the app.",
       "type": "object",
       "properties": {
         "request_id": {
@@ -305,7 +305,7 @@
       }
     },
     "noema_lesson_update_submit": {
-      "description": "Send the update of the lessons made from a chat (noema_lesson_update_task gives the brief and the format \"noema-lesson-update\": one part per chapter that gets something). It is checked like a pack, part by part in the order of the chapters: every rule for each chapter WITH its addition (Q0 nothing before it is taught, one focus and ≤ 3 new concepts a section, Q1–Q9, the exercise mix), every translation (each added text in each language of the pack), the 文A bridges; a repetition of the lesson must be a choice of kind \"duplicate\". An addition that uses a term before the section that teaches it is placed after that section by itself (the learner sees it). Every problem comes back at once: fix them and send the whole update again. Accepted: the learner reviews it in the app (a diff, their choices) and nothing reaches the lesson until they approve it.",
+      "description": "Send the update of the lessons made from a chat (noema_lesson_update_task gives the brief and the format \"noema-lesson-update\": one part per chapter that gets something). It is checked like a pack, part by part in the order of the chapters: every rule for each chapter WITH its addition (Q0 nothing before it is taught, one focus and ≤ 3 new concepts a section, Q1–Q10, the exercise mix), every translation (each added text in each language of the pack), the 文A bridges; a repetition of the lesson must be a choice of kind \"duplicate\". An addition that uses a term before the section that teaches it is placed after that section by itself (the learner sees it). Every problem comes back at once: fix them and send the whole update again. Accepted: the learner reviews it in the app (a diff, their choices) and nothing reaches the lesson until they approve it.",
       "type": "object",
       "properties": {
         "request_id": {
@@ -714,7 +714,7 @@
       "required": ["id"]
     },
     "noema_request_engine": {
-      "description": "Ask for a NEW engine of interactive activities (sim-spec@1) when no engine of the library fits (docs/INTERACTIVE_LIBRARY.md §3): what should be simulated, as precisely as possible. FIRST read noema_authoring_guide part \"interactive\": the library (formula, ode, prob, graph, geom, genetics, seq, med, clinic, anatomy, timeline, music, map, text, craft) and the free way (html-app@1, py-module@1) usually fit. With check_only true it only ranks what may already do it (nothing is stored). The app's admins answer each request (status, the engine that now does it, a note, the PR); the person sees the answer on #/engines (⋮ › Engines of activities) and with noema_engine_requests. At most 20 a day.",
+      "description": "Ask for a NEW engine of interactive activities when no engine of the library fits (docs/INTERACTIVE_LIBRARY.md §3) — also for the world of an educational minigame (rule pack.games: a mini-app calls library engines with noema.engine, so say what the game must compute, its inputs and outputs): what should be simulated, as precisely as possible. FIRST read noema_authoring_guide part \"interactive\": the library (formula, ode, des, field, agents, prob, graph, geom, logic, genetics, seq, med, clinic, anatomy, timeline, music, map, text, craft, rhetoric, philo, law) usually fits; build the game on the closest engine meanwhile. With check_only true it only ranks what may already do it (nothing is stored). The app's admins answer each request (status, the engine that now does it, a note, the PR); the person sees the answer on #/engines (⋮ › Engines of activities) and with noema_engine_requests. At most 20 a day.",
       "type": "object",
       "properties": {
         "title": {

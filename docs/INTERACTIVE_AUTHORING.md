@@ -1,6 +1,11 @@
 # Writing an interactive activity — the playbook
 
-The contract is `docs/INTERACTIVE.md`; this page is how to make one that teaches. The reference activities are
+The contract is `docs/INTERACTIVE.md`; this page is how to make one that teaches. **Every new activity is an educational
+minigame** (rule `pack.games`, CONTENT_SPEC Q10, user rule 2026-11-29): the reference is `tools/activities_examples/newton-cannon/`
+(Newton's cannonball: the learner aims and fires from a mountain, `ode@1` flies each shot, three levels from hitting a beacon to
+putting the ball in orbit) and `cheapest-route/` (a route game on `graph@1`). The older reference activities below are explorers
+and benches; they keep working and show each engine's model, but a new pack builds its activities as games on those engines.
+The older reference activities are
 `tools/activities_examples/alias-lab/` (html-app@1, sampling and aliasing) and `tools/activities_examples/rc-lowpass/`
 (sim-spec@1, an RC low-pass filter): each an explorer in the theory and a graded sim exercise. For circuits (`circuit-mna@1`,
 `docs/INTERACTIVE_CIRCUIT.md`): `rc-transient` (a capacitor charging from a square wave, R and C on sliders, a scope trace) and
@@ -10,12 +15,78 @@ The contract is `docs/INTERACTIVE.md`; this page is how to make one that teaches
 numpy). For an H5P package (`h5p@1`, `docs/INTERACTIVE_H5P.md`): `planets-quiz` (an H5P multiple choice, in English, Greek and
 Russian). For a WebAssembly module (`wasm-module@1`, `docs/INTERACTIVE_WASM.md`): `wasm-oscillator` (a damped oscillator).
 
-## When an activity earns its place
+## Every activity is a minigame (rule `pack.games`, CONTENT_SPEC Q10)
 
-Make one only when **trying** teaches something that reading and pictures cannot: a relation between quantities
-(move one, watch another), a process over time, a system with feedback, a search for a setting that works, a fault to find
-by probing. Not for: a fact, a definition, a static diagram (use a figure), a quiz (use the exercise types). One or two
-well-made activities per chapter is a good size; a chapter with no idea where trying teaches has none.
+Sliders that redraw a curve rarely teach: the learner moves a knob, watches a line bend and learns little they could not read.
+From now on every activity Claude or Gemini makes is a **small educational game in a 2D or 3D world**:
+
+* **Things act on their own.** The world moves, falls, grows, spreads, collides, decays, reacts — by the model of an **engine of the
+  library** (`ode@1` flies the cannonball, `agents@1` moves the crowd, `des@1` runs the queue, `graph@1` routes the parcels,
+  `clinic@1` makes the patient worse or better, `prob@1` rolls the dice, `genetics@1` breeds the next generation…). The mini-app
+  lists the engines in `"engines"` and calls them with `noema.engine(id).run(...)` (`docs/INTERACTIVE.md` §8.1): what happens in
+  the game is the tested model, never hand-written physics.
+* **The learner acts in the world itself**: aims, launches, builds, connects, routes, steers, places, sorts, treats, argues,
+  schedules, probes — by dragging, tapping and keys on the world (`game.play`). "Move a slider and watch a line" is not play.
+* **A goal stated in the world** (land the probe on the beacon, stop the outbreak before day 30, get the current to the lamp,
+  keep the patient's pressure above 65), **feedback in the world** (it flies, lands, breaks, heals, lights up, spreads) and a
+  short line that says what happened and why ("too short: 12° before the beacon").
+* **Levels from the section's idea alone up to the hardest case** (`game.levels`; Q0: a level uses only what the theory has
+  taught by the section where the game sits; a later section can place the same game at a higher level with `task.params`).
+* **A score it reports** (`noema.result`), so the same game is a theory block (play, no grade) and a `sim` exercise
+  (`grade: {"mode": "reported"}`, `task.params` picks the level and the case).
+
+A minigame earns its place where **playing** teaches what reading cannot: a cause you can only feel by trying (an orbit is a
+fall), a trade-off you must balance, a process you steer over time, a fault you hunt, a decision with consequences. Not for a
+fact or a definition (a figure or an exercise type does that). One or two good games per chapter; ≥ 80 % of a pack's activity
+uses are games and every chapter with an activity has one. An explorer (sim-spec@1 sliders and plots, py-module@1, an H5P quiz,
+an outside page) is the exception, kept for where **reading the plot itself** is the skill (a Bode plot, a histogram).
+
+### The `game` declaration
+
+```json
+{ "id": "newton-cannon", "runtime": "html-app@1", "entry": "activities/newton-cannon/app.html", "engines": ["ode@1"],
+  "game": { "goal": "gameGoal", "teaches": "gameIdea", "play": ["aim", "launch"], "world": "2d", "levels": 3 },
+  "stateVersion": 1, "capabilities": ["state", "events", "resize", "result", "announce"], "fallback": { … } }
+```
+
+| field | what it is |
+|---|---|
+| `goal` | a key of the string tables: the goal in the world's terms ("Land the ball on a beacon, then put it in orbit") |
+| `teaches` | a key: the idea that playing makes the learner discover ("An orbit is falling while the ground curves away") |
+| `play` | 1–6 of `aim argue balance bid build catch connect cut defend diagnose dodge draw drag explore grow launch measure mix navigate place probe rotate route schedule sort steer time trade treat`: what the learner does in the world |
+| `world` | `2d` (a `<canvas>` or `<svg>`) or `3d` (WebGL: `getContext("webgl2")` or `"webgl"`, with a 2D picture where WebGL is missing) |
+| `levels` | 1–30 levels, from the section's idea alone to the hardest case |
+
+The validators check the fields, that `capabilities` has `result`, and that the bundle really is a game: it draws a world (a
+`<canvas>` or `<svg>`), something in it moves on its own (`requestAnimationFrame`) and it answers the learner directly
+(`pointer…`, `touch…`, `mouse…` or `key…` listeners). A game that lists no engine is warned: let an engine drive the world.
+
+### How to build one (start from `activity_new.py --from newton-cannon`)
+
+1. **Pick the learnable and the misconception the game breaks** (map/chNN.json): what should the learner *feel* happen?
+   ("faster balls land further round — until they never land").
+2. **Choose the engine whose model is that world** (the full list: "Variety in every pack" below and `docs/INTERACTIVE_LIBRARY.md`).
+   Write its model as its chapter in `docs/library/` says; check it once with `noema.engine(id).check(spec)`. **No engine models
+   it?** Ask for one with `noema_request_engine` (what the world must compute, the sources) and build the game on the closest
+   engine meanwhile.
+3. **Call the engine at the learner's moves, animate in between.** An engine run is asynchronous, takes up to 12 s and at most 30
+   requests a second, so never call it every frame: run it when the learner acts (a shot, a move, a new day, a dose) and ask it
+   for the whole stretch that follows (a trajectory as series, the next 30 days, the route), then animate those samples with
+   `requestAnimationFrame` at a steady pace (`newton-cannon` shows 2.5 units of model time a second). Handle a rejected promise
+   (`e.code`) with your own words.
+4. **Design the levels** (Q0): level 1 is the section's idea alone with a generous tolerance; each next level adds one
+   complication the theory has taught by then; the last is the hard case. `task.params` (e.g. `{"level": 3}`) sets the level of a
+   graded task; the explorer remembers the stars won (`noema.saveState`).
+5. **Controls in the world, and for everyone.** Drag, tap and keys act on the world (`touch-action: none` on the canvas, pointer
+   capture). The same moves are reachable from the keyboard (the canvas has `tabindex="0"`, arrow keys and Enter) and there is a
+   small "with numbers" panel (number boxes) for screen readers and precise play — `activity_test.py` drives the game through it.
+   Live text says what happened (`aria-live`, `noema.announce`); `prefers-reduced-motion` shows the end state at once.
+6. **Feedback and score.** After each try: the world shows the outcome, a line says what happened and what to change (never the
+   answer), the score goes to `noema.result({score, passed, detail})` — `passed` only for the task's level in a `sim` exercise.
+7. **Look and size**: colours from the `--noema-*` tokens (read with `getComputedStyle`, again on `noema.on('theme')`), the
+   canvas scaled by `devicePixelRatio`, from 320 px wide, every word from the string tables, ≤ 256 KB.
+8. **Test it** (`tests.json`): the right play passes, each tempting wrong play fails, the state is saved — through the number
+   panel (`{"set": "#spd", "value": "0.85"}`, `{"click": "#fire"}`, `{"waitFor": "body[data-shot]"}`); then `activity_preview.py`.
 
 ## Variety in every pack — the full list first, the best engine each time (rule `pack.engines`, CONTENT_SPEC Q9)
 
@@ -39,31 +110,34 @@ is refused.
 
 ## First: the engine library
 
-A sim-spec@1 activity computes with an **engine of the library** whenever one fits (`docs/INTERACTIVE_LIBRARY.md`, decision
-2026-11-05): `formula@1` (any relation), `ode@1` (dynamical systems), `prob@1` (probability and statistics), `graph@1` (networks),
+A minigame drives its world — and an explorer computes its values — with an **engine of the library** whenever one fits
+(`docs/INTERACTIVE_LIBRARY.md`, decision 2026-11-05; a minigame calls it through `noema.engine`): `formula@1` (any relation; explorers only), `des@1` (queues and events), `field@1` (fields and grids), `agents@1` (crowds and multi-agent systems), `logic@1`, `rhetoric@1`, `philo@1`, `law@1`, `ode@1` (dynamical systems), `prob@1` (probability and statistics), `graph@1` (networks),
 `geom@1` (constructions), `genetics@1`, `seq@1` (DNA, RNA, protein sequences; not protocol timing or ordered steps), `med@1` (physiology and pharmacology), `clinic@1` (clinical reasoning: virtual
 patients, differential diagnosis, decisions), `anatomy@1`, `timeline@1` (dates in every calendar, not protocol timing), `music@1`, `map@1`, `text@1`, `craft@1`.
 Each has its chapter in `docs/library/<name>.md` (its model, outputs, sources, limits and a reference activity). Search the
 catalogue with the subject's words (`NoemaCore.engines.catalog.suggest`, or the connector's `noema_request_engine` with `check_only`).
-Only when no engine fits: the free way below (html-app@1, py-module@1) — or, when the subject needs an exact model the library does
-not have, **ask for a new engine** (`noema_request_engine`, or ⋮ › *Engines of activities* in the app) and use the free way meanwhile.
+When the world of a game needs a model the library does not have, **ask for a new engine** (`noema_request_engine`, or ⋮ ›
+*Engines of activities* in the app: say what the game must compute, its inputs and outputs, the sources) and build the game on the
+closest engine meanwhile; only rules that are the game itself (a score, a level's layout) live in the bundle.
 
-## sim-spec@1 or html-app@1?
+## A minigame (html-app@1 with `game`) — and when an explorer instead
 
-**Start with sim-spec@1** whenever the idea is "these quantities depend on each other": sliders, number boxes, switches and
-choices; values computed by formulas; readouts; curves `y = f(x)` and (with an engine) time series. It is data, not code: the
-app draws it in its own style, in light and dark, on a phone, with keyboard and screen reader, and grades a sim exercise itself
-(`checks`); nothing can freeze or misbehave, and the validators check every formula. Take **html-app@1** only for what a spec
-cannot express: something to drag or draw on, a custom picture that changes (a wave on a string, a ray diagram), a game with its
-own rules, a step-by-step animation. A graded html-app reports its own result (`noema.result`), so its grading is your code.
+**Build a minigame** (above) by default: an html-app@1 mini-app with `game`, its world driven by library engines. It is code, so
+its look in light and dark, on a phone, with keyboard and screen reader, and its grading (`noema.result`) are yours to get right —
+start from `newton-cannon`, which does all of that.
 
-| | sim-spec@1 | html-app@1 |
+A **sim-spec@1 explorer** (sliders, number boxes, readouts, curves; the app draws it and grades it with `checks`) is the
+exception, at most a fifth of a pack's uses: use it only where reading the plot itself is the skill (a frequency response, a
+distribution), or a fault-finding bench whose instruments are the point. The rest of this page (the engine library, Python,
+H5P, parts, benches) still describes how each engine's model is written — a game sends the same models to `noema.engine`.
+
+| | minigame (html-app@1 + `game`) | explorer (sim-spec@1) |
 |---|---|---|
-| what you write | `spec.json`: controls, formulas, readouts, plots | one HTML file with scripts |
-| look, dark mode, phones, accessibility | the app's own, automatically | yours to get right (tokens, 360 px, labels) |
-| grading of a sim exercise | `checks`: rules the app evaluates on the values | `reported`: the activity calls `noema.result` |
-| the checks before delivery | every expression and key checked by `activity_lint.py` | lint for banned code + the browser test |
-| limits | 24 controls, 6 plots, 2000 points; formulas only | 512 KB; anything the sandbox allows |
+| what you write | one HTML file: the world, the play, the levels; models for the engines | `spec.json`: controls, formulas, readouts, plots |
+| look, dark mode, phones, accessibility | yours (tokens, 320 px, keyboard, number panel) | the app's own, automatically |
+| grading of a sim exercise | `reported`: the game calls `noema.result` | `checks`: rules the app evaluates on the values |
+| the checks before delivery | lint (banned code, the `game` fields) + the browser test | every expression and key checked by `activity_lint.py` |
+| limits | 512 KB; library engines through `noema.engine` (not the circuit, P6 or formula engines) | 24 controls, 6 plots, 2000 points; formulas only |
 
 Two more, rarely: **wasm-module@1** when the model needs a real program (an emulator, a long iterative solver) — the page is
 still a sim-spec, only the computing is a WebAssembly module (`docs/INTERACTIVE_WASM.md`, start with `activity_new.py --from
@@ -71,14 +145,15 @@ wasm-oscillator`); **external-embed@1** for a well-known outside simulation (PhE
 only, needs the network, off unless the site switches it on, mind the licences (`docs/INTERACTIVE_EMBED.md`). Write the theory
 so that it stands without either.
 
-**A mini-app that needs science: use the engines.** A game or puzzle (html-app@1) that needs a shortest path, a virtual patient,
+**A minigame computes with the engines.** A game or puzzle (html-app@1) that needs a shortest path, a virtual patient,
 a date in another calendar, a tuning, a distribution… lists the engine in its registry entry (`"engines": ["graph@1"]`) and calls
 `noema.engine('graph@1').run({model, outputs}, inputs)`: the app runs the library's engine for it (`docs/INTERACTIVE.md` §8.1) — the
 same tested model as a sim-spec, nothing re-implemented in the bundle. Write the model as the engine's chapter says, check it once
 with `.check(spec)` while you write, handle a rejected promise (`e.code`) with your own words, and wait for the answer in
 `tests.json` with a step `{"waitFor": "<selector>"}`. Start from `activity_new.py --from cheapest-route` (a route game on `graph@1`).
-Use it when the game needs the engine's numbers; when the whole activity is "these quantities depend on each other", a sim-spec on
-that engine is still simpler.
+The circuit-mna@1 and P6 engines (thermal, pid, rf, twin) are not open to mini-apps yet (their benches hide faults): for a game in
+those fields use the library engine that models the part you need (`ode@1` for an RC charge or a heat balance, `des@1` for a
+radio channel's traffic) or ask for one with `noema_request_engine`.
 
 ## When Python (py-module@1)?
 
@@ -143,6 +218,8 @@ licence in `activity.json`.
 
 ## Steps
 
+A minigame follows "How to build one" above (`--from newton-cannon`). These steps are for the explorers and benches:
+
 1. **Pick the learnable** (map/chNN.json): what the learner should see happen, and the misconception the activity breaks.
 2. **Start from the reference**: `python3 activity_new.py <subject-dir> <id> --runtime sim-spec@1` copies rc-lowpass (spec.json,
    strings, tests.json, the registry entry, a fallback picture); change the params, the formulas (`derived`), the readouts and the
@@ -150,8 +227,8 @@ licence in `activity.json`.
    watch as a readout, one plot that shows the relation, marks on the values that matter (the cutoff, the target).
    `--from rc-transient` starts from a circuit (a netlist, sliders bound to its parts, a scope plot); `--from led-bench` from a
    fault-finding bench (below); `--from heatsink`, `pid-tune`, `lora-link` or `sensor-node` from the heat, control-loop, radio and
-   IoT-twin engines (`docs/INTERACTIVE_ENGINES.md`; tests.json then starts from two of the reference's own cases). Without `--runtime`, `activity_new.py` copies alias-lab (app.html, strings in en/el/ru, the registry entry, a fallback
-   picture) under the new id. Change it; keep its structure:
+   IoT-twin engines (`docs/INTERACTIVE_ENGINES.md`; tests.json then starts from two of the reference's own cases). Without `--runtime`, `activity_new.py` copies the minigame newton-cannon (above); `--from alias-lab` copies the older plain
+   mini-app (app.html, strings in en/el/ru, the registry entry, a fallback picture) under the new id. A mini-app keeps this structure:
    - every word in `strings.<locale>.json`, shown with `noema.t(key)`;
    - wait for `noema.ready`, then read `noema.task`, `noema.state`, `noema.exercise`;
    - colours from `--noema-*` tokens; redraw on `noema.on('theme', …)`;
@@ -368,6 +445,12 @@ python3 validate.py <subject-dir>/chapters/ch07.json
 
 ## Pitfalls
 
+- A minigame that is a plot in disguise: a slider or number box as the only way to play, nothing in the world moving, no goal.
+  The validators refuse the bundle's absence of a world, motion and input; the rest is yours — play it and ask "what does the
+  learner *do* here?".
+- An engine call every frame: refused above 30 a second and slow. Run the engine at the learner's move for the whole stretch that
+  follows; animate the samples.
+- A level that uses what the theory has not taught yet (Q0), or a first level so hard the idea is lost in the fiddling.
 - A busy loop (`while (!done) {}`) or a long synchronous computation: stopped after 1.5 s. Split the work with
   `requestAnimationFrame` / `setTimeout`, or keep it small.
 - `onclick="…"` and other inline handlers do not run (scripts only by hash): use `addEventListener`.
